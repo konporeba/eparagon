@@ -1,0 +1,230 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { DetailsFields, finishDetails, useDraft } from '../components/DetailsFields';
+import { PagePicker } from '../components/PagePicker';
+import { BackLink, Message, TornHeader } from '../components/ui';
+import {
+  addPages,
+  deleteDocument,
+  filesIn,
+  linksFor,
+  updateDocument,
+  type Details,
+  type Doc,
+  type Group,
+} from '../lib/documents';
+import { formatDay, formatMoney } from '../lib/format';
+import { useI18n, type TextKey } from '../lib/i18n';
+import type { Page } from '../lib/photos';
+import type { Member } from '../lib/supabase';
+
+const GROUPS: { group: Group; title: TextKey }[] = [
+  { group: 'main', title: 'photosOfDocument' },
+  { group: 'product', title: 'photosOfProduct' },
+  { group: 'warranty_card', title: 'photosOfWarranty' },
+];
+
+interface Props {
+  client: SupabaseClient;
+  me: Member;
+  members: Member[];
+  doc: Doc;
+  onChanged: () => Promise<void>;
+  onDeleted: () => void;
+}
+
+export function DocumentView({ client, me, members, doc, onChanged, onDeleted }: Props) {
+  const { t, language } = useI18n();
+  const [mode, setMode] = useState<'view' | 'edit' | 'delete' | Group>('view');
+  const [links, setLinks] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<TextKey | null>(null);
+  const isOwner = doc.owner_id === me.id;
+  const owner = members.find((m) => m.id === doc.owner_id);
+
+  useEffect(() => {
+    let current = true;
+    // Small previews are a bonus. Without them the tiles still work.
+    linksFor(client, doc.files.filter((f) => f.mime_type !== 'application/pdf'))
+      .then((result) => current && setLinks(result))
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [client, doc]);
+
+  async function run(work: () => Promise<void>, problem: TextKey, after: () => void | Promise<void>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await work();
+      setMode('view');
+      await after();
+    } catch {
+      setError(problem);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const count = (group: Group) => String(filesIn(doc, group).length);
+  return (
+    <div className="screen">
+      <TornHeader>
+        <BackLink href="#/" label={t('back')} />
+        <h1>{doc.shop ?? t('noShop')}</h1>
+        <div className="facts">
+          <p>
+            {t(doc.kind)}, {doc.purchased_on ? formatDay(doc.purchased_on, language) : t('noDate').toLowerCase()}
+            <br />
+            {doc.visibility === 'private' ? t('private') : owner && !isOwner && t('addedBy', { name: owner.display_name })}
+          </p>
+          {doc.total !== null && <strong>{formatMoney(doc.total, doc.currency)}</strong>}
+        </div>
+      </TornHeader>
+      <main>
+        {mode === 'view' && (
+          <>
+            {GROUPS.map(({ group, title }) => {
+              const files = filesIn(doc, group);
+              return (
+                <section key={group}>
+                  <div className="bar">
+                    <h2>{t(title)}</h2>
+                    <button type="button" className="quiet" aria-label={t('addTo', { what: t(title) })} onClick={() => setMode(group)}>
+                      {t('add')}
+                    </button>
+                  </div>
+                  {files.length === 0 ? (
+                    <p className="hint">{t('nothingYet')}</p>
+                  ) : (
+                    <a
+                      className="strip"
+                      href={`#/document/${doc.id}/${group}`}
+                      aria-label={t('open', { what: t(title), count: count(group) })}
+                    >
+                      {files.map((file) =>
+                        links[file.id] ? (
+                          <img key={file.id} className="thumb" src={links[file.id]} alt="" />
+                        ) : (
+                          <span key={file.id} className="thumb pdf">
+                            {file.mime_type === 'application/pdf' ? 'PDF' : file.page}
+                          </span>
+                        ),
+                      )}
+                    </a>
+                  )}
+                </section>
+              );
+            })}
+            <div className="pair last">
+              <button type="button" className="secondary" onClick={() => setMode('edit')}>
+                {t('edit')}
+              </button>
+              {isOwner && (
+                <button type="button" className="secondary" onClick={() => setMode('delete')}>
+                  {t('delete')}
+                </button>
+              )}
+            </div>
+          </>
+        )}
+        {mode === 'edit' && (
+          <EditDetails
+            doc={doc}
+            isOwner={isOwner}
+            busy={busy}
+            onCancel={() => setMode('view')}
+            onError={setError}
+            onSave={(details) => run(() => updateDocument(client, doc.id, details), 'errorGeneric', onChanged)}
+          />
+        )}
+        {(mode === 'main' || mode === 'product' || mode === 'warranty_card') && (
+          <MorePages
+            busy={busy}
+            onCancel={() => setMode('view')}
+            onSave={(pages) => run(() => addPages(client, doc, mode, pages), 'errorSave', onChanged)}
+          />
+        )}
+        {mode === 'delete' && (
+          <div className="stack" role="alertdialog" aria-label={t('delete')}>
+            <p>{t('deleteAsk')}</p>
+            <button
+              type="button"
+              className="primary danger"
+              disabled={busy}
+              onClick={() => void run(() => deleteDocument(client, doc.id), 'errorGeneric', onDeleted)}
+            >
+              {t('deleteYes')}
+            </button>
+            <button type="button" className="secondary" disabled={busy} onClick={() => setMode('view')} autoFocus>
+              {t('cancel')}
+            </button>
+          </div>
+        )}
+        {error && <Message>{t(error)}</Message>}
+      </main>
+    </div>
+  );
+}
+
+interface EditProps {
+  doc: Doc;
+  isOwner: boolean;
+  busy: boolean;
+  onCancel: () => void;
+  onError: (error: TextKey | null) => void;
+  onSave: (details: Partial<Details>) => Promise<void>;
+}
+
+function EditDetails({ doc, isOwner, busy, onCancel, onError, onSave }: EditProps) {
+  const { t } = useI18n();
+  const [draft, setDraft] = useDraft({
+    kind: doc.kind,
+    visibility: doc.visibility,
+    shop: doc.shop,
+    purchased_on: doc.purchased_on,
+    total: doc.total,
+  });
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const details = finishDetails(draft);
+    onError(details ? null : 'errorTotal');
+    if (details) void onSave(details);
+  }
+  return (
+    <form onSubmit={submit}>
+      <h2>{t('details')}</h2>
+      <DetailsFields draft={draft} onChange={setDraft} canChangeVisibility={isOwner} />
+      <button className="primary" disabled={busy}>
+        {t(busy ? 'saving' : 'save')}
+      </button>
+      <button type="button" className="secondary" disabled={busy} onClick={onCancel}>
+        {t('cancel')}
+      </button>
+    </form>
+  );
+}
+
+interface MoreProps {
+  busy: boolean;
+  onCancel: () => void;
+  onSave: (pages: Page[]) => Promise<void>;
+}
+
+function MorePages({ busy, onCancel, onSave }: MoreProps) {
+  const { t } = useI18n();
+  const [pages, setPages] = useState<Page[]>([]);
+  const [reading, setReading] = useState(false);
+  return (
+    <div className="stack">
+      <PagePicker pages={pages} onChange={setPages} disabled={busy} onBusy={setReading} />
+      <button type="button" className="primary" disabled={busy || reading || pages.length === 0} onClick={() => void onSave(pages)}>
+        {t(busy ? 'saving' : 'save')}
+      </button>
+      <button type="button" className="secondary" disabled={busy} onClick={onCancel}>
+        {t('cancel')}
+      </button>
+    </div>
+  );
+}

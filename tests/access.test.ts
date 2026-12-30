@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-// Runs the real migration in an in-memory Postgres, with small stand-ins for
+// Runs the real migrations in an in-memory Postgres, with small stand-ins for
 // the parts of Supabase it depends on (roles, auth.users, storage.objects).
 const SUPABASE_STANDINS = `
   create role anon nologin;
@@ -55,7 +55,8 @@ let secret: string;
 beforeAll(async () => {
   db = new PGlite();
   await db.exec(SUPABASE_STANDINS);
-  await db.exec(readFileSync('supabase/migrations/20261230190000_foundation.sql', 'utf8'));
+  for (const file of readdirSync('supabase/migrations').sort())
+    await db.exec(readFileSync(`supabase/migrations/${file}`, 'utf8'));
   await db.exec(`
     insert into auth.users values
       ('${ANNA}', 'Anna@example.com', now()), ('${BOB}', 'bob@example.com', now()),
@@ -174,5 +175,21 @@ describe('files', () => {
     await expect(
       as(BOB, `insert into public.files (document_id, role, page, storage_path, mime_type, size_bytes) values ($1, 'product', 1, $2, 'image/jpeg', 1000)`, [shared, `${home}/${secret}/${FILE_ID}.webp`]),
     ).rejects.toThrow(/does not match its document/);
+  });
+  it('lets only the owner delete saved photos', async () => {
+    const path = `${home}/${shared}/${FILE_ID}.jpg`;
+    const drop = `delete from storage.objects where name = $1 returning name`;
+    expect(await as(BOB, drop, [path])).toEqual([]);
+    expect(await as(BOB, `delete from public.files where storage_path = $1 returning id`, [path])).toEqual([]);
+    expect(await as(ANNA, drop, [path])).toHaveLength(1);
+  });
+  it('lets another member clean up after a failed upload', async () => {
+    const path = `${home}/${shared}/00000000-0000-4000-8000-000000000999.jpg`;
+    await upload(BOB, path);
+    expect(await as(OTHER_HOME, `delete from storage.objects where name = $1 returning name`, [path])).toEqual([]);
+    expect(await as(BOB, `delete from storage.objects where name = $1 returning name`, [path])).toHaveLength(1);
+  });
+  it('never changes a saved file record', async () => {
+    await expect(as(ANNA, `update public.files set page = 9`)).rejects.toThrow(/permission denied/);
   });
 });

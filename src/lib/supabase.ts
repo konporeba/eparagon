@@ -9,10 +9,11 @@ export const supabase: SupabaseClient | null = url && key ? createClient(url, ke
 
 export interface Member {
   id: string;
+  household_id: string;
   user_id: string | null;
   email: string;
   display_name: string;
   language: Language;
 }
 
-export const MEMBER_FIELDS = 'id, user_id, email, display_name, language';
+export const MEMBER_FIELDS = 'id, household_id, user_id, email, display_name, language';

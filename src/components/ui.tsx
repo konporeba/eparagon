@@ -23,27 +23,58 @@ export function TornHeader({ children }: { children: ReactNode }) {
   return <header className="torn">{children}</header>;
 }
 
-const NAMES: Record<Language, string> = { pl: 'Polski', en: 'English' };
+interface ChoiceProps<T extends string> {
+  label: string;
+  value: T;
+  options: { value: T; text: string; lang?: string }[];
+  onChange: (value: T) => void;
+}
+
+/** Two or three options side by side, one of them chosen. */
+export function Choice<T extends string>({ label, value, options, onChange }: ChoiceProps<T>) {
+  return (
+    <div className="switch" role="group" aria-label={label}>
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          lang={option.lang}
+          aria-pressed={option.value === value}
+          onClick={() => onChange(option.value)}
+        >
+          {option.text}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function LanguageSwitch({ onChange }: { onChange?: (language: Language) => void }) {
   const { language, setLanguage, t } = useI18n();
   return (
-    <div className="switch" role="group" aria-label={t('language')}>
-      {(['pl', 'en'] as const).map((code) => (
-        <button
-          key={code}
-          type="button"
-          lang={code}
-          aria-pressed={language === code}
-          onClick={() => {
-            setLanguage(code);
-            onChange?.(code);
-          }}
-        >
-          {NAMES[code]}
-        </button>
-      ))}
-    </div>
+    <Choice
+      label={t('language')}
+      value={language}
+      options={[
+        { value: 'pl', text: 'Polski', lang: 'pl' },
+        { value: 'en', text: 'English', lang: 'en' },
+      ]}
+      onChange={(next) => {
+        setLanguage(next);
+        onChange?.(next);
+      }}
+    />
+  );
+}
+
+export function BackLink({ href, label }: { href: string; label: string }) {
+  return (
+    <a className="back" href={href}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M15 5L8 12L15 19" />
+      </svg>
+      {label}
+    </a>
   );
 }
 
@@ -52,5 +83,19 @@ export function Message({ children, tone = 'error' }: { children: ReactNode; ton
     <p className={`message ${tone}`} role={tone === 'error' ? 'alert' : 'status'}>
       {children}
     </p>
+  );
+}
+
+export function KindIcon({ kind }: { kind: 'receipt' | 'invoice' }) {
+  return (
+    <span className="tile">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        {kind === 'receipt' ? (
+          <path d="M6 3H18V20L15 17.5L12 20L9 17.5L6 20ZM9 8H15M9 12H13" />
+        ) : (
+          <path d="M6 3H14L18 7V21H6ZM14 3V7H18M9 12H15M9 16H15" />
+        )}
+      </svg>
+    </span>
   );
 }

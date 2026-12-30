@@ -1,12 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Group } from './lib/documents';
 import { useI18n } from './lib/i18n';
-import { supabase } from './lib/supabase';
+import { supabase, type Member } from './lib/supabase';
 import { useAccount } from './lib/useAccount';
+import { useDocuments } from './lib/useDocuments';
+import { replaceRoute, useRoute } from './lib/useRoute';
+import { Add } from './screens/Add';
+import { DocumentView } from './screens/DocumentView';
 import { Home } from './screens/Home';
 import { Notice } from './screens/Notice';
 import { Settings } from './screens/Settings';
 import { SignIn } from './screens/SignIn';
+import { Viewer } from './screens/Viewer';
 
 export function App() {
   const { t } = useI18n();
@@ -17,12 +23,10 @@ export function App() {
 function ConnectedApp({ client }: { client: SupabaseClient }) {
   const { t, setLanguage } = useI18n();
   const { account, reload, updateMe } = useAccount(client);
-  const [view, setView] = useState<'home' | 'settings'>('home');
   const memberId = account.status === 'ready' ? account.me.id : null;
 
   // Use the language saved with the account, once per sign-in.
   useEffect(() => {
-    setView('home');
     if (account.status === 'ready') setLanguage(account.me.language);
   }, [memberId]);
 
@@ -62,16 +66,80 @@ function ConnectedApp({ client }: { client: SupabaseClient }) {
         </Notice>
       );
     case 'ready':
-      return view === 'home' ? (
-        <Home name={account.me.display_name} onSettings={() => setView('settings')} />
-      ) : (
-        <Settings
+      return (
+        <SignedIn
+          key={account.me.id}
+          client={client}
           me={account.me}
           members={account.members}
-          onSave={updateMe}
-          onBack={() => setView('home')}
+          onSaveMe={updateMe}
           onSignOut={signOut}
         />
       );
   }
+}
+
+interface SignedInProps {
+  client: SupabaseClient;
+  me: Member;
+  members: Member[];
+  onSaveMe: (changes: Partial<Pick<Member, 'display_name' | 'language'>>) => Promise<boolean>;
+  onSignOut: () => void;
+}
+
+function SignedIn({ client, me, members, onSaveMe, onSignOut }: SignedInProps) {
+  const { t } = useI18n();
+  const [screen, id, part] = useRoute();
+  const { docs, reload } = useDocuments(client);
+
+  // Every screen starts at the top, like a page of its own.
+  useEffect(() => {
+    // The braces matter: newer browsers return a promise here, which React rejects.
+    void window.scrollTo(0, 0);
+  }, [screen, id, part]);
+
+  if (screen === 'settings')
+    return <Settings me={me} members={members} onSave={onSaveMe} onSignOut={onSignOut} />;
+
+  if (screen === 'add')
+    return (
+      <Add
+        client={client}
+        me={me}
+        onSaved={async (newId) => {
+          await reload();
+          replaceRoute(`document/${newId}`);
+        }}
+      />
+    );
+
+  if (screen === 'document' && docs) {
+    const doc = docs.find((d) => d.id === id);
+    const isGroup = part === 'main' || part === 'product' || part === 'warranty_card';
+    if (doc && isGroup) return <Viewer client={client} doc={doc} group={part as Group} />;
+    if (doc)
+      return (
+        <DocumentView
+          key={doc.id}
+          client={client}
+          me={me}
+          members={members}
+          doc={doc}
+          onChanged={reload}
+          onDeleted={async () => {
+            replaceRoute('');
+            await reload();
+          }}
+        />
+      );
+    return (
+      <Notice title={t('notFound')} text={t('notFoundHelp')}>
+        <a className="primary" href="#/">
+          {t('back')}
+        </a>
+      </Notice>
+    );
+  }
+
+  return <Home me={me} members={members} docs={docs} onRetry={() => void reload()} />;
 }
