@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { BackLink, LanguageSwitch, Message, TornHeader } from '../components/ui';
+import { BackLink, LanguageSwitch, Message, PasswordField, TornHeader } from '../components/ui';
 import { useI18n } from '../lib/i18n';
 import type { Member } from '../lib/supabase';
 
@@ -7,10 +7,11 @@ interface Props {
   me: Member;
   members: Member[];
   onSave: (changes: Partial<Pick<Member, 'display_name' | 'language'>>) => Promise<boolean>;
+  onChangePassword: (current: string, next: string) => Promise<boolean>;
   onSignOut: () => void;
 }
 
-export function Settings({ me, members, onSave, onSignOut }: Props) {
+export function Settings({ me, members, onSave, onChangePassword, onSignOut }: Props) {
   const { t } = useI18n();
   const [name, setName] = useState(me.display_name);
   const [result, setResult] = useState<'saved' | 'errorGeneric' | null>(null);
@@ -60,10 +61,47 @@ export function Settings({ me, members, onSave, onSignOut }: Props) {
             ))}
           </ul>
         </section>
+        <ChangePassword email={me.email} onChange={onChangePassword} />
         <button type="button" className="secondary" onClick={onSignOut}>
           {t('signOut')}
         </button>
       </main>
     </div>
+  );
+}
+
+function ChangePassword({ email, onChange }: { email: string; onChange: Props['onChangePassword'] }) {
+  const { t } = useI18n();
+  const [current, setCurrent] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<'passwordChanged' | 'errorPassword' | null>(null);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setResult(null);
+    const changed = await onChange(current, password);
+    setBusy(false);
+    setResult(changed ? 'passwordChanged' : 'errorPassword');
+    if (changed) {
+      setCurrent('');
+      setPassword('');
+    }
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <h2>{t('changePassword')}</h2>
+      {/* Lets password managers know which account this is for. */}
+      <input type="text" name="username" autoComplete="username" value={email} readOnly hidden />
+      <PasswordField label={t('currentPassword')} value={current} onChange={setCurrent} autoComplete="current-password" />
+      <PasswordField label={t('newPassword')} value={password} onChange={setPassword} autoComplete="new-password" minLength={10} />
+      <p className="hint">{t('passwordRule')}</p>
+      {result && <Message tone={result === 'passwordChanged' ? 'ok' : 'error'}>{t(result)}</Message>}
+      <button className="secondary" disabled={busy}>
+        {t('changePassword')}
+      </button>
+    </form>
   );
 }

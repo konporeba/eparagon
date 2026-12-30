@@ -98,8 +98,13 @@ function SignedIn({ client, me, members, onSaveMe, onSignOut }: SignedInProps) {
     void window.scrollTo(0, 0);
   }, [screen, id, part]);
 
+  const changePassword = async (current: string, next: string) => {
+    const { error } = await client.auth.updateUser({ password: next, current_password: current });
+    return !error;
+  };
+
   if (screen === 'settings')
-    return <Settings me={me} members={members} onSave={onSaveMe} onSignOut={onSignOut} />;
+    return <Settings me={me} members={members} onSave={onSaveMe} onChangePassword={changePassword} onSignOut={onSignOut} />;
 
   if (screen === 'add')
     return (

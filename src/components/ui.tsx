@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useI18n, type Language } from '../lib/i18n';
 
 export function Logo() {
@@ -97,5 +97,39 @@ export function KindIcon({ kind }: { kind: 'receipt' | 'invoice' }) {
         )}
       </svg>
     </span>
+  );
+}
+
+interface PasswordProps {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  autoComplete: 'current-password' | 'new-password';
+  minLength?: number;
+}
+
+export function PasswordField({ label, value, onChange, autoComplete, minLength }: PasswordProps) {
+  const { t } = useI18n();
+  const [shown, setShown] = useState(false);
+  return (
+    <>
+      <label>
+        {label}
+        <input
+          type={shown ? 'text' : 'password'}
+          name={autoComplete}
+          autoComplete={autoComplete}
+          autoCapitalize="none"
+          required
+          minLength={minLength}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={shown} onChange={(e) => setShown(e.target.checked)} />
+        {t('showPassword')}
+      </label>
+    </>
   );
 }

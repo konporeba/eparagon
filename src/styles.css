@@ -119,10 +119,18 @@ input {
   color: inherit;
   font: 500 1.05rem 'Outfit Variable', system-ui, sans-serif;
 }
-input.code {
-  font-size: 1.5rem;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.16em;
+label.check {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-weight: 400;
+}
+label.check input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--ink);
 }
 
 button {

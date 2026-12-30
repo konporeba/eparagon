@@ -30,12 +30,11 @@ A small web app that keeps receipts and invoices in one place, reads them with C
 
 ## Set up Supabase
 
-1. Create a project in the Frankfurt region.
+1. Create a project in a region close to you, for example Frankfurt or Ireland.
 2. **SQL Editor:** run the files in `supabase/migrations`, oldest first.
 3. **Authentication > Sign In / Providers:** keep e-mail on, and turn **new user sign-ups off**.
-4. **Authentication > Email Templates > Magic Link:** paste `supabase/templates/code.html`. Without it, the e-mail has a link instead of a code.
-5. **Authentication > Users:** add yourself by e-mail address and mark the address as confirmed.
-6. **SQL Editor:** create the household with the same addresses. Don't save real addresses in this repository.
+4. **Authentication > Users:** add yourself with an e-mail address and a password, and mark the address as confirmed. The password can be changed in the app's settings.
+5. **SQL Editor:** create the household with the same addresses. Don't save real addresses in this repository.
 
    ```sql
    select private.create_household('Home', '[
@@ -43,7 +42,11 @@ A small web app that keeps receipts and invoices in one place, reads them with C
    ]');
    ```
 
-Supabase's built-in e-mail service is limited and meant for testing. Step 5 replaces it with a proper one.
+## Put it online
+
+`.github/workflows/publish.yml` tests the app and publishes it to GitHub Pages on every push to `main`. The address and publishable key it uses are in `.env.production`. Both are meant to be public: they end up in the browser anyway, and the access rules protect the data. In your own copy, replace them with yours.
+
+To switch it on: **Settings > Pages > Source: GitHub Actions**.
 
 ## Run it
 
