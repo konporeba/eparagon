@@ -83,9 +83,15 @@ A small web app that keeps receipts and invoices in one place, reads them with C
 
 ## Put it online
 
-`.github/workflows/publish.yml` tests the app and publishes it to GitHub Pages on every push to `main`. The address and publishable key it uses are in `.env.production`. Both are meant to be public: they end up in the browser anyway, and the access rules protect the data. In your own copy, replace them with yours.
+The app is only files, so it runs on the free plan of Cloudflare Workers. `wrangler.jsonc` holds the settings.
 
-To switch it on: **Settings > Pages > Source: GitHub Actions**.
+1. In the Cloudflare dashboard, open **Workers & Pages > Create application > GitHub** and choose your copy of this repository.
+2. Name the Worker `eparagon`, the same as in `wrangler.jsonc`.
+3. **Build command:** `npm run release`. It runs the tests first, so a version that fails them is never published. **Deploy command:** `npx wrangler deploy`.
+
+From then on, every push to `main` is tested and published.
+
+The address and publishable key the app uses are in `.env.production`. Both are meant to be public: they end up in the browser anyway, and the access rules protect the data. In your own copy, replace them with yours.
 
 ## Run it
 

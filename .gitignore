@@ -9,3 +9,4 @@ supabase/.branches
 supabase/seed.local.sql
 *.log
 .DS_Store
+.wrangler

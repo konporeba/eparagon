@@ -1,0 +1,11 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Must be the same as the Worker's name in the Cloudflare dashboard.
+  "name": "eparagon",
+  "compatibility_date": "2026-12-01",
+  // Only files, no code of ours runs at Cloudflare.
+  "assets": { "directory": "./dist" },
+  "workers_dev": true,
+  "preview_urls": false,
+  "send_metrics": false
+}
