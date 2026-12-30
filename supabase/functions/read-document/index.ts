@@ -1,8 +1,16 @@
-// Reads one document with Claude and sends the result back to the app.
+// Reads one document, or its warranty card, with Claude and sends the result back to the app.
 // It saves nothing itself: a person checks the result first.
 import { Buffer } from 'node:buffer';
 import { withSupabase } from 'npm:@supabase/server@1.10.0';
-import { buildRequest, checkReading, explainFailure, type InputFile, type ReadProblem } from './reading.ts';
+import {
+  buildRequest,
+  buildWarrantyRequest,
+  checkReading,
+  checkWarranty,
+  explainFailure,
+  type InputFile,
+  type ReadProblem,
+} from './reading.ts';
 
 const problem = (name: ReadProblem, status: number) => Response.json({ problem: name }, { status });
 
@@ -16,16 +24,31 @@ export default {
     const input = await request.json().catch(() => null);
     const id = input?.document;
     if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/.test(id)) return problem('not_found', 404);
+    const isCard = input.part === 'warranty_card';
 
     const { data: files, error } = await ctx.supabase
       .from('files')
       .select('storage_path, mime_type, page')
       .eq('document_id', id)
-      .in('role', ['receipt', 'invoice'])
+      .in('role', isCard ? ['warranty_card'] : ['receipt', 'invoice'])
       .order('page')
       .limit(20);
     if (error) return problem('failed', 500);
     if (files.length === 0) return problem('not_found', 404);
+
+    let products: { id: string; name: string }[] = [];
+    let isCompany = false;
+    if (isCard) {
+      const found = await ctx.supabase
+        .from('documents')
+        .select('is_company_purchase, products (id, name, position)')
+        .eq('id', id)
+        .single();
+      if (found.error) return problem('failed', 500);
+      products = found.data.products.sort((a: { position: number }, b: { position: number }) => a.position - b.position);
+      isCompany = found.data.is_company_purchase;
+      if (products.length === 0) return problem('not_found', 404);
+    }
 
     const start = await ctx.supabase.rpc('start_reading', { target: id });
     if (start.error) return problem('failed', 500);
@@ -43,7 +66,9 @@ export default {
       const response = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-        body: JSON.stringify(buildRequest(parts)),
+        body: JSON.stringify(
+          isCard ? buildWarrantyRequest(parts, products.map((p) => p.name), isCompany) : buildRequest(parts),
+        ),
         signal: AbortSignal.timeout(120_000),
       });
       if (!response.ok) {
@@ -53,9 +78,13 @@ export default {
         return problem(explainFailure(response.status, body), 502);
       }
       const message = await response.json();
-      console.log('Reading done', JSON.stringify({ files: parts.length, stop: message.stop_reason, usage: message.usage }));
+      console.log('Reading done', JSON.stringify({ isCard, files: parts.length, stop: message.stop_reason, usage: message.usage }));
       const answer = message.content?.find((block: { type: string }) => block.type === 'text')?.text;
       if (message.stop_reason !== 'end_turn' || !answer) return problem('unreadable', 422);
+      if (isCard) {
+        const warranty = checkWarranty(JSON.parse(answer), products);
+        return warranty ? Response.json({ warranty }) : problem('unreadable', 422);
+      }
       const reading = checkReading(JSON.parse(answer));
       return reading ? Response.json({ reading }) : problem('unreadable', 422);
     } catch (failure) {

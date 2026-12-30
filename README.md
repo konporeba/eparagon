@@ -32,6 +32,7 @@ A small web app that keeps receipts and invoices in one place, reads them with C
 
 - The photos are saved first. Then the server function `read-document` sends them to the Claude API and returns what it read. A person checks everything before it is saved.
 - Fields Claude doubts are marked. The app adds its own checks: the sum of the products, the date, and the check digit of tax numbers (NIP).
+- After you add a photo of a warranty card, Claude suggests how long the warranty lasts, for which product, and shows the printed words it used. Nothing is saved until you confirm.
 - If reading fails, or the Claude account has no credit, you can type the details yourself.
 - A household can read 40 documents in 24 hours, so a mistake can't run up costs.
 - The Claude key is stored only as a secret in Supabase. The app never sees it.
@@ -48,7 +49,7 @@ A small web app that keeps receipts and invoices in one place, reads them with C
 | Return, bought online | 14 days from delivery | 5 days and 1 day |
 | Return, bought in a shop | The number of days you type, because shops set it themselves | 5 days and 1 day |
 | Complaint to the seller | 2 years from delivery or purchase | 30 and 7 days |
-| Manufacturer's warranty | The number of months you type | 30 and 7 days |
+| Manufacturer's warranty | The number of months, read from the warranty card or typed | 30 and 7 days |
 
 - Dates follow the general Polish consumer rules and aren't legal advice. Any date can be changed by hand. Company purchases get no consumer deadlines.
 - Products that cost 50 zł or more are followed automatically. You can switch this for each product.

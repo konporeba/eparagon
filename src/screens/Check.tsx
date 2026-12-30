@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import gonek from '../assets/gonek-cheer.svg';
-import { BackLink, Choice, Message, TornHeader } from '../components/ui';
+import { BackLink, Choice, Field, Message, TornHeader } from '../components/ui';
 import { deleteDocument, filesIn, listDocuments, saveDetails, type Doc } from '../lib/documents';
 import { applyReading, draftFrom, finishDraft, newProduct, sumOf, type Draft, type ProductDraft } from '../lib/draft';
 import { findDuplicate } from '../lib/duplicates';
@@ -360,33 +360,6 @@ function Fields({ draft, onChange, members, isOwner }: FieldsProps) {
         </Pick>
       )}
     </>
-  );
-}
-
-interface FieldProps {
-  label: string;
-  /** Set when the value is in doubt. Called when someone says it's right. */
-  onConfirm?: (() => void) | false;
-  children: ReactNode;
-}
-
-function Field({ label, onConfirm, children }: FieldProps) {
-  const { t } = useI18n();
-  return (
-    <div className={onConfirm ? 'unsure' : undefined}>
-      <label>
-        {label}
-        {children}
-      </label>
-      {onConfirm && (
-        <p>
-          <span>{t('notSure')}</span>
-          <button type="button" className="quiet" aria-label={`${t('itsCorrect')}: ${label}`} onClick={onConfirm}>
-            {t('itsCorrect')}
-          </button>
-        </p>
-      )}
-    </div>
   );
 }
 

@@ -283,6 +283,22 @@ describe('deadlines', () => {
     await save(ANNA, online, [{ ...thing, id, is_tracked: false }]);
     expect(await list()).toEqual([]);
   });
+  it('saves a confirmed warranty length for one product', async () => {
+    const online = { channel: 'online', purchased_on: '2026-12-17', delivered_on: '2026-12-19' };
+    await save(ANNA, { ...online, is_company_purchase: true }, [{ ...bread, name: 'Mixer' }, bread]);
+    const [{ id }] = await as(ANNA, `select id from public.products where document_id = $1 and name = 'Mixer'`, [shared]);
+    const set = (user: string | null, months: number | null) => as(user, `select public.set_warranty($1, $2)`, [id, months]);
+    await set(BOB, 24);
+    expect(await list()).toEqual(['Mixer warranty 2028-12-19']);
+    await as(BOB, `select public.set_deadline($1, 'warranty', '2030-01-01')`, [id]);
+    await set(ANNA, 36);
+    expect(await list()).toEqual(['Mixer warranty 2029-12-19']);
+    for (const user of [OTHER_HOME, STRANGER]) await expect(set(user, 12)).rejects.toThrow(/not found/);
+    await expect(set(null, 12)).rejects.toThrow(/permission denied/);
+    for (const wrong of [0, 601]) await expect(set(ANNA, wrong)).rejects.toThrow(/check constraint/);
+    await expect(set(ANNA, null)).rejects.toThrow(/missing/);
+    expect(await list()).toEqual(['Mixer warranty 2029-12-19']);
+  });
 });
 
 describe('reminders', () => {

@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { Deadlines } from '../components/Deadlines';
 import { PagePicker } from '../components/PagePicker';
 import { BackLink, Message, TornHeader } from '../components/ui';
+import { WarrantyCard } from '../components/WarrantyCard';
 import {
   addPages,
   deleteDocument,
@@ -33,7 +34,7 @@ interface Props {
 
 export function DocumentView({ client, me, members, doc, onChanged, onDeleted }: Props) {
   const { t, language } = useI18n();
-  const [mode, setMode] = useState<'view' | 'delete' | Group>('view');
+  const [mode, setMode] = useState<'view' | 'delete' | 'read_card' | Group>('view');
   const [links, setLinks] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<TextKey | null>(null);
@@ -146,6 +147,11 @@ export function DocumentView({ client, me, members, doc, onChanged, onDeleted }:
                       )}
                     </a>
                   )}
+                  {group === 'warranty_card' && files.length > 0 && doc.products.length > 0 && (
+                    <button type="button" className="secondary" onClick={() => setMode('read_card')}>
+                      {t('readWarranty')}
+                    </button>
+                  )}
                 </section>
               );
             })}
@@ -165,7 +171,24 @@ export function DocumentView({ client, me, members, doc, onChanged, onDeleted }:
           <MorePages
             busy={busy}
             onCancel={() => setMode('view')}
-            onSave={(pages) => run(() => addPages(client, doc, mode, pages), 'errorSave', onChanged)}
+            onSave={(pages) =>
+              run(() => addPages(client, doc, mode, pages), 'errorSave', () => {
+                // The photos are safe now, so Claude can read them.
+                if (mode === 'warranty_card' && doc.products.length > 0) setMode('read_card');
+                return onChanged();
+              })
+            }
+          />
+        )}
+        {mode === 'read_card' && (
+          <WarrantyCard
+            client={client}
+            doc={doc}
+            onCancel={() => setMode('view')}
+            onSaved={async () => {
+              await onChanged();
+              setMode('view');
+            }}
           />
         )}
         {mode === 'delete' && (

@@ -168,6 +168,12 @@ export async function setDeadline(client: SupabaseClient, product: string, kind:
   if (error) throw error;
 }
 
+/** Saves a confirmed warranty length. The database works out the deadline. */
+export async function setWarranty(client: SupabaseClient, product: string, months: number): Promise<void> {
+  const { error } = await client.rpc('set_warranty', { product, months });
+  if (error) throw error;
+}
+
 export async function deleteDocument(client: SupabaseClient, id: string): Promise<void> {
   const { data, error } = await client.from('files').select('storage_path').eq('document_id', id);
   if (error) throw error;

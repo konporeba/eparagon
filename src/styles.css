@@ -110,7 +110,8 @@ label {
   font-size: 0.95rem;
   font-weight: 500;
 }
-input {
+input,
+select {
   height: 54px;
   padding: 0 16px;
   border: 1.5px solid var(--muted);
@@ -118,6 +119,17 @@ input {
   background: #fff;
   color: inherit;
   font: 500 1.05rem 'Outfit Variable', system-ui, sans-serif;
+}
+select {
+  width: 100%;
+  padding-right: 44px;
+  appearance: none;
+  text-overflow: ellipsis;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23231942' stroke-width='2'%3E%3Cpath d='M6 9L12 15L18 9'/%3E%3C/svg%3E") right 14px center / 22px no-repeat;
+}
+q {
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 label.check {
   flex-direction: row;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildRequest, checkReading, explainFailure, isNip } from '../supabase/functions/read-document/reading';
+import { buildRequest, buildWarrantyRequest, checkReading, checkWarranty, explainFailure, isNip } from '../supabase/functions/read-document/reading';
 
 const NOW = new Date('2026-12-30T20:00:00Z');
 const product = (name: string, price: string, quantity = '1', unsure: string[] = []) => ({ name, price, quantity, unsure });
@@ -62,6 +62,38 @@ describe('checking what Claude read', () => {
 it('sends every page in order, photos and PDFs alike', () => {
   const request = buildRequest([{ mime: 'image/jpeg', base64: 'A' }, { mime: 'application/pdf', base64: 'B' }]);
   expect(request.messages[0].content.map((c) => c.type)).toEqual(['image', 'document', 'text']);
+});
+
+describe('checking a warranty card', () => {
+  const two = [{ id: 'a' }, { id: 'b' }];
+  const card = { readable: true, length: '24', unit: 'months', quote: 'Gwarancja 24 miesiące', product: '2', unsure: false };
+  const check = (changes: object, products = two) => checkWarranty({ ...card, ...changes }, products);
+
+  it('suggests months and the matching product', () => {
+    expect(check({})).toEqual({ months: 24, product: 'b', quote: 'Gwarancja 24 miesiące', unsure: false });
+    expect(check({ length: '3', unit: 'years' })?.months).toBe(36);
+    expect(check({ length: '2,5', unit: 'years' })?.months).toBe(30);
+  });
+  it('leaves the product open when it is not clear, unless there is only one', () => {
+    for (const product of ['', '0', '3', 'Mikser']) expect(check({ product })?.product).toBeNull();
+    expect(check({ product: '' }, [{ id: 'a' }])?.product).toBe('a');
+  });
+  it('suggests nothing without a usable length', () => {
+    for (const changes of [{ unit: 'none' }, { length: '' }, { length: '0' }, { length: '700' }, { length: '1,3' }, { length: 24 }])
+      expect(check(changes)).toMatchObject({ months: null, quote: null, unsure: false });
+  });
+  it('marks doubts, also when the printed words are missing', () => {
+    expect(check({ unsure: true })?.unsure).toBe(true);
+    expect(check({ quote: '' })?.unsure).toBe(true);
+  });
+  it('refuses broken answers', () => {
+    for (const answer of [null, 'text', {}, { ...card, readable: false }]) expect(checkWarranty(answer, two)).toBeNull();
+  });
+  it('tells Claude which products were bought and by whom', () => {
+    const [text] = buildWarrantyRequest([], ['Mikser', 'Czajnik'], true).messages[0].content as { text: string }[];
+    expect(text.text).toContain('1. Mikser\n2. Czajnik');
+    expect(text.text).toContain('a company');
+  });
 });
 
 it('explains why Claude did not answer', () => {

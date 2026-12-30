@@ -110,7 +110,7 @@ function parseQuantity(text: string): number | null {
 }
 
 /** Whole numbers only. null when empty, undefined when it isn't one. */
-function parseWhole(text: string, most: number): number | null | undefined {
+export function parseWhole(text: string, most: number): number | null | undefined {
   const clean = text.trim();
   if (!clean) return null;
   const value = /^\d{1,4}$/.test(clean) ? Number(clean) : 0;

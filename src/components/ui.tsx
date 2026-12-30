@@ -169,3 +169,31 @@ export function DaysLeft({ days }: { days: number }) {
     days < 0 ? t('passed') : days === 0 ? t('todayShort') : days === 1 ? t('dayShort') : t('daysShort', { count: String(days) });
   return <span className={days >= 0 && days <= 7 ? 'money soon' : 'money'}>{text}</span>;
 }
+
+interface FieldProps {
+  label: string;
+  /** Set when the value is in doubt. Called when someone says it's right. */
+  onConfirm?: (() => void) | false;
+  children: ReactNode;
+}
+
+/** A labelled input, with a mark when Claude wasn't sure about it. */
+export function Field({ label, onConfirm, children }: FieldProps) {
+  const { t } = useI18n();
+  return (
+    <div className={onConfirm ? 'unsure' : undefined}>
+      <label>
+        {label}
+        {children}
+      </label>
+      {onConfirm && (
+        <p>
+          <span>{t('notSure')}</span>
+          <button type="button" className="quiet" aria-label={`${t('itsCorrect')}: ${label}`} onClick={onConfirm}>
+            {t('itsCorrect')}
+          </button>
+        </p>
+      )}
+    </div>
+  );
+}
