@@ -161,3 +161,11 @@ export function NavBar({ current }: { current: 'home' | 'search' }) {
     </nav>
   );
 }
+
+/** "3 days", in red when it's a week or less. */
+export function DaysLeft({ days }: { days: number }) {
+  const { t } = useI18n();
+  const text =
+    days < 0 ? t('passed') : days === 0 ? t('todayShort') : days === 1 ? t('dayShort') : t('daysShort', { count: String(days) });
+  return <span className={days >= 0 && days <= 7 ? 'money soon' : 'money'}>{text}</span>;
+}

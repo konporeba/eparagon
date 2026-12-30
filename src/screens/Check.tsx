@@ -176,7 +176,7 @@ function Fields({ draft, onChange, members, isOwner }: FieldsProps) {
   const settle = (field: DocumentField) => onChange((old) => ({ ...old, unsure: old.unsure.filter((f) => f !== field) }));
   const unsure = (field: DocumentField) => draft.unsure.includes(field);
 
-  const setProduct = (key: string, changes: Partial<ProductDraft>, field: ProductField) =>
+  const setProduct = (key: string, changes: Partial<ProductDraft>, field?: ProductField) =>
     onChange((old) => ({
       ...old,
       products: old.products.map((p) =>
@@ -270,6 +270,23 @@ function Fields({ draft, onChange, members, isOwner }: FieldsProps) {
                 </svg>
               </button>
             </div>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={product.is_tracked}
+                onChange={(e) => setProduct(product.key, { is_tracked: e.target.checked })}
+              />
+              {t('track')}
+            </label>
+            {product.is_tracked && (
+              <Field label={t('warrantyMonths')}>
+                <input
+                  inputMode="numeric"
+                  value={product.warranty}
+                  onChange={(e) => setProduct(product.key, { warranty: e.target.value })}
+                />
+              </Field>
+            )}
           </fieldset>
         );
       })}
@@ -301,6 +318,14 @@ function Fields({ draft, onChange, members, isOwner }: FieldsProps) {
           onChange={(channel) => set({ channel: channel as Draft['channel'] })}
         />
       </Pick>
+      {draft.channel === 'shop' && (
+        <div>
+          <Field label={t('returnDays')}>
+            <input inputMode="numeric" value={draft.return_days} onChange={(e) => set({ return_days: e.target.value })} />
+          </Field>
+          <p className="hint">{t('returnDaysHelp')}</p>
+        </div>
+      )}
       {draft.channel === 'online' && (
         <Field label={t('delivered')}>
           <input

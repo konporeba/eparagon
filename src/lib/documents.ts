@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { DeadlineKind } from '../../supabase/functions/send-reminders/messages';
 import type { Page } from './photos';
 import type { Member } from './supabase';
 
@@ -16,12 +17,21 @@ export interface StoredFile {
   mime_type: string;
 }
 
+export interface Deadline {
+  kind: DeadlineKind;
+  ends_on: string;
+  is_calculated: boolean;
+}
+
 export interface Product {
   id: string;
   position: number;
   name: string;
   quantity: number;
   price: number | null;
+  is_tracked: boolean;
+  warranty_months: number | null;
+  deadlines: Deadline[];
 }
 
 /** Everything a person can fill in or correct. */
@@ -32,6 +42,7 @@ export interface Details {
   purchased_on: string | null;
   delivered_on: string | null;
   channel: 'shop' | 'online' | null;
+  shop_return_days: number | null;
   currency: string;
   total: number | null;
   invoice_number: string | null;
@@ -55,12 +66,13 @@ export interface Doc extends Details {
 }
 
 /** A product as it is sent for saving. New products have no id yet. */
-export type ProductInput = Pick<Product, 'name' | 'quantity' | 'price'> & { id?: string };
+export type ProductInput = Pick<Product, 'name' | 'quantity' | 'price' | 'is_tracked' | 'warranty_months'> & { id?: string };
 
 const BUCKET = 'documents';
-const FIELDS = `id, owner_id, household_id, kind, visibility, status, shop, purchased_on, delivered_on, channel,
+const FIELDS = `id, owner_id, household_id, kind, visibility, status, shop, purchased_on, delivered_on, channel, shop_return_days,
   currency, total, invoice_number, seller_nip, buyer_nip, is_company_purchase, buyer_id, paid_by_id, is_split, archived_at, created_at,
-  files (id, role, page, storage_path, mime_type), products (id, position, name, quantity, price)`;
+  files (id, role, page, storage_path, mime_type),
+  products (id, position, name, quantity, price, is_tracked, warranty_months, deadlines (kind, ends_on, is_calculated))`;
 
 export const groupOf = (role: Role): Group => (role === 'receipt' || role === 'invoice' ? 'main' : role);
 
@@ -147,6 +159,12 @@ export async function addPages(client: SupabaseClient, doc: Doc, group: Group, p
 
 export async function saveDetails(client: SupabaseClient, id: string, details: Details, products: ProductInput[]): Promise<void> {
   const { error } = await client.rpc('save_document', { target: id, details, items: products });
+  if (error) throw error;
+}
+
+/** Changes one date by hand. Without a day, it goes back to the calculated one. */
+export async function setDeadline(client: SupabaseClient, product: string, kind: DeadlineKind, day: string | null): Promise<void> {
+  const { error } = await client.rpc('set_deadline', { product, deadline_kind: kind, day });
   if (error) throw error;
 }
 

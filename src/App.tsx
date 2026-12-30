@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Group } from './lib/documents';
 import { useI18n } from './lib/i18n';
 import { supabase, type Member } from './lib/supabase';
+import { forgetThisPhone, keepThisPhone } from './lib/notifications';
 import { useAccount } from './lib/useAccount';
 import { useDocuments } from './lib/useDocuments';
 import { replaceRoute, useRoute } from './lib/useRoute';
@@ -32,7 +33,8 @@ function ConnectedApp({ client }: { client: SupabaseClient }) {
     if (account.status === 'ready') setLanguage(account.me.language);
   }, [memberId]);
 
-  const signOut = () => void client.auth.signOut();
+  // The next person to use this phone must not get your reminders.
+  const signOut = () => void forgetThisPhone(client).finally(() => client.auth.signOut());
   const signOutButton = (
     <button type="button" className="secondary" onClick={signOut}>
       {t('signOut')}
@@ -94,6 +96,17 @@ function SignedIn({ client, me, members, onSaveMe, onSignOut }: SignedInProps) {
   const [screen, id, part] = useRoute();
   const { docs, reload } = useDocuments(client);
 
+  useEffect(() => {
+    void keepThisPhone(client);
+    // A tapped reminder asks the open app to show its receipt.
+    const onMessage = (event: MessageEvent) => {
+      const path = event.data?.open;
+      if (typeof path === 'string' && path.startsWith('#/')) window.location.hash = path;
+    };
+    navigator.serviceWorker?.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker?.removeEventListener('message', onMessage);
+  }, [client]);
+
   // Every screen starts at the top, like a page of its own.
   useEffect(() => {
     // The braces matter: newer browsers return a promise here, which React rejects.
@@ -106,7 +119,7 @@ function SignedIn({ client, me, members, onSaveMe, onSignOut }: SignedInProps) {
   };
 
   if (screen === 'settings')
-    return <Settings me={me} members={members} onSave={onSaveMe} onChangePassword={changePassword} onSignOut={onSignOut} />;
+    return <Settings client={client} me={me} members={members} onSave={onSaveMe} onChangePassword={changePassword} onSignOut={onSignOut} />;
 
   if (screen === 'add')
     return (

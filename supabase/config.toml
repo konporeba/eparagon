@@ -15,3 +15,7 @@ enable_signup = true
 
 [functions.read-document]
 verify_jwt = true
+
+[functions.send-reminders]
+# The database calls this one with its own secret token instead of a person's sign-in.
+verify_jwt = false

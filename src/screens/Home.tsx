@@ -1,5 +1,8 @@
+import alarm from '../assets/gonek-alarm.svg';
 import gonek from '../assets/gonek-cheer.svg';
-import { KindIcon, Logo, Message, NavBar, TornHeader } from '../components/ui';
+import { daysLeft, productList } from '../../supabase/functions/send-reminders/messages';
+import { DaysLeft, KindIcon, Logo, Message, NavBar, TornHeader } from '../components/ui';
+import { kindTexts, upcoming } from '../lib/deadlines';
 import type { Doc } from '../lib/documents';
 import { formatDay, formatMoney } from '../lib/format';
 import { useI18n } from '../lib/i18n';
@@ -16,6 +19,8 @@ interface Props {
 export function Home({ me, members, docs, onRetry }: Props) {
   const { t, language } = useI18n();
   const active = docs?.filter((doc) => !doc.archived_at);
+  const next = upcoming(active ?? [], 60);
+  const urgent = next[0] && next[0].days <= 7 ? next[0] : null;
   const note = (doc: Doc) => {
     if (doc.status === 'draft') return t('notChecked').toLowerCase();
     if (doc.visibility === 'private') return t('onlyMe').toLowerCase();
@@ -31,10 +36,44 @@ export function Home({ me, members, docs, onRetry }: Props) {
             {t('settings')}
           </a>
         </div>
-        <h1>{t('greeting', { name: me.display_name })}</h1>
+        {urgent ? (
+          <div className="urgent">
+            <div>
+              <h1>{daysLeft(urgent.kind, urgent.days, language)}</h1>
+              <p>{productList(urgent.products, language)}</p>
+              <a className="primary" href={`#/document/${urgent.doc.id}`}>
+                {t('seeReceipt')}
+              </a>
+            </div>
+            <img src={alarm} alt="" width="136" height="160" />
+          </div>
+        ) : (
+          <h1>{t('greeting', { name: me.display_name })}</h1>
+        )}
       </TornHeader>
       {active && active.length > 0 ? (
         <main>
+          {next.length > 0 && (
+            <section>
+              <h2>{t('nextDeadlines')}</h2>
+              <ul className="docs">
+                {next.slice(0, 3).map((item) => (
+                  <li key={`${item.doc.id}-${item.kind}-${item.ends_on}`}>
+                    <a href={`#/document/${item.doc.id}`}>
+                      <span className="grow">
+                        <strong>{productList(item.products, language)}</strong>
+                        <small>
+                          {t(kindTexts[item.kind])}, {t('until', { day: formatDay(item.ends_on, language) })}
+                        </small>
+                      </span>
+                      <DaysLeft days={item.days} />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          <h2>{t('allReceipts')}</h2>
           <ul className="docs">
             {active.map((doc) => (
               <li key={doc.id}>

@@ -12,8 +12,8 @@ A small web app that keeps receipts and invoices in one place, reads them with C
 | 2 | Add photos or a PDF, several photos per document, view and share the original | Done |
 | 3 | Claude reads receipts and invoices, with "not sure" flags | Done |
 | 4 | Search, filters and duplicate warnings | Done |
-| 5 | Deadlines, phone notifications and e-mail reminders | Next |
-| 6 | Archive and weekly backup | Planned |
+| 5 | Return, complaint and warranty deadlines, with phone notifications | Done |
+| 6 | Archive and weekly backup | Next |
 
 ## How access works
 
@@ -41,6 +41,20 @@ A small web app that keeps receipts and invoices in one place, reads them with C
 - Search finds products, shops, prices, invoice numbers and dates, with or without Polish letters: `slu`, `149,99`, `grudzień 2026`.
 - Before a new document is saved, the app looks for one with the same date, total and shop. If a receipt and an invoice belong to the same purchase, it suggests keeping both.
 
+## Deadlines and reminders
+
+| Deadline | How the app works it out | Reminders before it |
+| --- | --- | --- |
+| Return, bought online | 14 days from delivery | 5 days and 1 day |
+| Return, bought in a shop | The number of days you type, because shops set it themselves | 5 days and 1 day |
+| Complaint to the seller | 2 years from delivery or purchase | 30 and 7 days |
+| Manufacturer's warranty | The number of months you type | 30 and 7 days |
+
+- Dates follow the general Polish consumer rules and aren't legal advice. Any date can be changed by hand. Company purchases get no consumer deadlines.
+- Products that cost 50 zł or more are followed automatically. You can switch this for each product.
+- A daily job in the database collects the reminders, and the server function `send-reminders` encrypts and sends them. Private documents only remind their owner.
+- On an iPhone, notifications work only when the app is opened from the home screen (iOS 16.4 or newer).
+
 ## Set up Supabase
 
 1. Create a project in a region close to you, for example Frankfurt or Ireland.
@@ -56,7 +70,15 @@ A small web app that keeps receipts and invoices in one place, reads them with C
    ```
 
 6. **Edge Functions > Secrets:** add `ANTHROPIC_API_KEY` with a key from the Claude Console, and set a monthly spending limit there.
-7. Deploy the function: `npx supabase functions deploy read-document`.
+7. Deploy the functions: `npx supabase functions deploy read-document send-reminders`.
+8. **SQL Editor:** tell the database where the reminder function is, then run it once. It creates its own notification keys and stores them in the database, so there is nothing to copy.
+
+   ```sql
+   update private.push_settings
+   set function_url = 'https://YOUR-PROJECT.supabase.co/functions/v1/send-reminders'
+   where only_row;
+   select private.wake_sender();
+   ```
 
 ## Put it online
 

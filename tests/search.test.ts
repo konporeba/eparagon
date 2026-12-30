@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { Doc } from '../src/lib/documents';
 import { findDuplicate } from '../src/lib/duplicates';
+import { daysUntil, upcoming } from '../src/lib/deadlines';
 import { search, type Query } from '../src/lib/search';
 
 const make = (id: string, changes: Partial<Doc>, products: [string, number | null][] = []): Doc => ({
   id, owner_id: 'm1', household_id: 'h', kind: 'receipt', visibility: 'shared', status: 'confirmed', shop: null,
-  purchased_on: null, delivered_on: null, channel: null, currency: 'PLN', total: null, invoice_number: null,
+  purchased_on: null, delivered_on: null, channel: null, shop_return_days: null, currency: 'PLN', total: null, invoice_number: null,
   seller_nip: null, buyer_nip: null, is_company_purchase: false, buyer_id: null, paid_by_id: null, is_split: false,
   archived_at: null, created_at: '', files: [], ...changes,
-  products: products.map(([name, price], i) => ({ id: `${id}-${i}`, position: i + 1, name, quantity: 1, price })),
+  products: products.map(([name, price], i) => ({ id: `${id}-${i}`, position: i + 1, name, quantity: 1, price, is_tracked: false, warranty_months: null, deadlines: [] })),
 });
 
 const docs = [
@@ -71,4 +72,17 @@ describe('duplicates', () => {
     expect(findDuplicate({ ...entry, shop: 'Other name', seller_nip: '1111111111' }, [saved])).toBeNull();
     expect(findDuplicate({ ...entry, shop: 'Other name' }, [{ ...saved, status: 'draft' }])).toBeNull();
   });
+});
+
+it('lists the next deadlines, soonest first, one line per receipt and date', () => {
+  const doc = make('a', {}, [['Headphones', 429], ['Cable', 39]]);
+  doc.products.forEach((p) => p.deadlines.push({ kind: 'complaint', ends_on: '2027-01-20', is_calculated: true }));
+  doc.products[0].deadlines.push({ kind: 'online_return', ends_on: '2027-01-02', is_calculated: true });
+  doc.products[1].deadlines.push({ kind: 'warranty', ends_on: '2026-12-29', is_calculated: true }, { kind: 'online_return', ends_on: '2028-01-01', is_calculated: false });
+  expect(upcoming([doc], 60, '2026-12-30').map((u) => [u.kind, u.days, u.products])).toEqual([
+    ['online_return', 3, ['Headphones']],
+    ['complaint', 21, ['Headphones', 'Cable']],
+  ]);
+  // The clocks change in between, which must not cost a day.
+  expect(daysUntil('2027-04-01', '2027-03-01')).toBe(31);
 });

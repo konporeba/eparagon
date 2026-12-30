@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { Deadlines } from '../components/Deadlines';
 import { PagePicker } from '../components/PagePicker';
 import { BackLink, Message, TornHeader } from '../components/ui';
 import {
@@ -66,6 +67,8 @@ export function DocumentView({ client, me, members, doc, onChanged, onDeleted }:
 
   const payer = members.find((m) => m.id === doc.paid_by_id);
   const paid = doc.is_split ? t('splitFact') : payer && t('paidFact', { name: payer.display_name });
+  const needsDelivery =
+    doc.channel === 'online' && !doc.delivered_on && !doc.is_company_purchase && doc.products.some((p) => p.is_tracked);
   const count = (group: Group) => String(filesIn(doc, group).length);
   return (
     <div className="screen">
@@ -92,19 +95,26 @@ export function DocumentView({ client, me, members, doc, onChanged, onDeleted }:
             {doc.products.length > 0 && (
               <section>
                 <h2>{t('products')}</h2>
-                <ul className="lines">
-                  {doc.products.map((p) => (
-                    <li key={p.id}>
+                {doc.products.map((p) => (
+                  <div key={p.id} className="bought">
+                    <p className="line">
                       <span>
                         {p.name}
                         {p.quantity !== 1 && <small> × {p.quantity.toLocaleString('pl-PL')}</small>}
                       </span>
                       <i aria-hidden="true" />
                       {p.price !== null && <strong>{formatMoney(p.price, doc.currency)}</strong>}
-                    </li>
-                  ))}
-                </ul>
+                    </p>
+                    <Deadlines client={client} product={p} onChanged={onChanged} />
+                  </div>
+                ))}
+                {needsDelivery && (
+                  <p className="hint">
+                    <a href={`#/document/${doc.id}/check`}>{t('needDelivery')}</a>
+                  </p>
+                )}
                 {paid && <p className="hint">{paid}</p>}
+                {doc.products.some((p) => p.deadlines.length > 0) && <p className="hint">{t('legalNote')}</p>}
               </section>
             )}
             {GROUPS.map(({ group, title }) => {

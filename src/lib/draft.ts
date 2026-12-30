@@ -9,23 +9,29 @@ export interface ProductDraft {
   name: string;
   quantity: string;
   price: string;
+  is_tracked: boolean;
+  warranty: string;
   unsure: ProductField[];
 }
 
 /** What the form holds while someone is typing. Amounts stay text until saving. */
-export interface Draft extends Omit<Details, 'total' | 'paid_by_id' | 'is_split'> {
+export interface Draft extends Omit<Details, 'total' | 'paid_by_id' | 'is_split' | 'shop_return_days'> {
   total: string;
+  return_days: string;
   /** A member's id, 'split', or empty if unknown. */
   payer: string;
   products: ProductDraft[];
   unsure: DocumentField[];
 }
 
+/** Cheaper things rarely need a reminder. Anyone can still switch it on. */
+const WORTH_TRACKING = 50;
+
 const show = (amount: number | null, digits?: number) =>
   amount === null ? '' : (digits === undefined ? String(amount) : amount.toFixed(digits)).replace('.', ',');
 
 export function newProduct(): ProductDraft {
-  return { key: crypto.randomUUID(), name: '', quantity: '1', price: '', unsure: [] };
+  return { key: crypto.randomUUID(), name: '', quantity: '1', price: '', is_tracked: true, warranty: '', unsure: [] };
 }
 
 export function draftFrom(doc: Doc, myId: string): Draft {
@@ -46,12 +52,15 @@ export function draftFrom(doc: Doc, myId: string): Draft {
     buyer_id: doc.buyer_id ?? (isNew ? myId : null),
     payer: is_split ? 'split' : (paid_by_id ?? (isNew ? myId : '')),
     total: show(total, 2),
+    return_days: show(doc.shop_return_days),
     products: doc.products.map((p) => ({
       key: p.id,
       id: p.id,
       name: p.name,
       quantity: show(p.quantity),
       price: show(p.price, 2),
+      is_tracked: p.is_tracked,
+      warranty: show(p.warranty_months),
       unsure: [],
     })),
     unsure: [],
@@ -76,6 +85,7 @@ export function applyReading(draft: Draft, reading: Reading): Draft {
       name: p.name,
       quantity: show(p.quantity),
       price: show(p.price, 2),
+      is_tracked: p.price !== null && p.price >= WORTH_TRACKING,
       unsure: p.unsure,
     })),
   };
@@ -99,6 +109,14 @@ function parseQuantity(text: string): number | null {
   return Number(clean);
 }
 
+/** Whole numbers only. null when empty, undefined when it isn't one. */
+function parseWhole(text: string, most: number): number | null | undefined {
+  const clean = text.trim();
+  if (!clean) return null;
+  const value = /^\d{1,4}$/.test(clean) ? Number(clean) : 0;
+  return value >= 1 && value <= most ? value : undefined;
+}
+
 type Finished = { details: Details; products: ProductInput[] } | { error: TextKey };
 
 export function finishDraft(draft: Draft): Finished {
@@ -111,7 +129,16 @@ export function finishDraft(draft: Draft): Finished {
     const quantity = parseQuantity(p.quantity);
     if (!p.name.trim()) return { error: 'errorProductName' };
     if (price === undefined || quantity === null) return { error: 'errorAmount' };
-    products.push({ ...(p.id && { id: p.id }), name: p.name.trim(), quantity, price });
+    const warranty_months = p.is_tracked ? parseWhole(p.warranty, 600) : null;
+    if (warranty_months === undefined) return { error: 'errorDays' };
+    products.push({
+      ...(p.id && { id: p.id }),
+      name: p.name.trim(),
+      quantity,
+      price,
+      is_tracked: p.is_tracked,
+      warranty_months,
+    });
   }
 
   const nip = (value: string | null) => (value ?? '').replace(/[\s-]/g, '') || null;
@@ -119,6 +146,9 @@ export function finishDraft(draft: Draft): Finished {
   const seller_nip = nip(draft.seller_nip);
   const buyer_nip = isInvoice ? nip(draft.buyer_nip) : null;
   if ([seller_nip, buyer_nip].some((n) => n !== null && !/^\d{10}$/.test(n))) return { error: 'errorNip' };
+
+  const shop_return_days = draft.channel === 'shop' ? parseWhole(draft.return_days, 1000) : null;
+  if (shop_return_days === undefined) return { error: 'errorDays' };
 
   const purchased_on = draft.purchased_on || null;
   const delivered_on = draft.channel === 'online' ? draft.delivered_on || null : null;
@@ -133,6 +163,7 @@ export function finishDraft(draft: Draft): Finished {
       purchased_on,
       delivered_on,
       channel: draft.channel,
+      shop_return_days,
       currency: draft.currency,
       total,
       invoice_number: isInvoice ? draft.invoice_number?.trim() || null : null,

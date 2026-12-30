@@ -1,9 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { BackLink, LanguageSwitch, Message, PasswordField, TornHeader } from '../components/ui';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { Reminders } from '../components/Reminders';
 import { useI18n } from '../lib/i18n';
 import type { Member } from '../lib/supabase';
 
 interface Props {
+  client: SupabaseClient;
   me: Member;
   members: Member[];
   onSave: (changes: Partial<Pick<Member, 'display_name' | 'language'>>) => Promise<boolean>;
@@ -11,7 +14,7 @@ interface Props {
   onSignOut: () => void;
 }
 
-export function Settings({ me, members, onSave, onChangePassword, onSignOut }: Props) {
+export function Settings({ client, me, members, onSave, onChangePassword, onSignOut }: Props) {
   const { t } = useI18n();
   const [name, setName] = useState(me.display_name);
   const [result, setResult] = useState<'saved' | 'errorGeneric' | null>(null);
@@ -33,6 +36,7 @@ export function Settings({ me, members, onSave, onChangePassword, onSignOut }: P
         <h1>{t('settings')}</h1>
       </TornHeader>
       <main>
+        <Reminders client={client} />
         <form onSubmit={submit}>
           <label>
             {t('yourName')}

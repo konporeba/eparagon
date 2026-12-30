@@ -24,6 +24,10 @@ const SUPABASE_STANDINS = `
   grant usage on schema storage to authenticated;
   grant select, insert, delete on storage.objects to authenticated;
   grant usage on schema public to anon, authenticated, service_role;
+  create schema net;
+  create table net.calls (url text, headers jsonb);
+  create function net.http_post(url text, headers jsonb, body jsonb) returns bigint language sql as
+    $$ insert into net.calls values (url, headers) returning 1 $$;
   alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 `;
 
@@ -55,7 +59,8 @@ let secret: string;
 beforeAll(async () => {
   db = new PGlite();
   await db.exec(SUPABASE_STANDINS);
-  for (const file of readdirSync('supabase/migrations').sort())
+  // The schedule needs extensions that only a real Supabase project has.
+  for (const file of readdirSync('supabase/migrations').filter((f) => !f.includes('schedule')).sort())
     await db.exec(readFileSync(`supabase/migrations/${file}`, 'utf8'));
   await db.exec(`
     insert into auth.users values
@@ -238,5 +243,144 @@ describe('reading and saving', () => {
     expect(await start(ANNA, shared)).toBe('limit');
     await expect(as(ANNA, `delete from private.readings`)).rejects.toThrow(/permission denied/);
     await expect(as(null, `select public.start_reading($1)`, [shared])).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe('deadlines', () => {
+  const save = (user: string, details: object, items: object[]) =>
+    as(user, `select public.save_document($1, $2::jsonb, $3::jsonb)`, [shared, JSON.stringify({ kind: 'receipt', visibility: 'shared', shop: 'Audiolux', ...details }), JSON.stringify(items)]);
+  const list = async () =>
+    (await as(BOB, `select p.name || ' ' || x.kind || ' ' || x.ends_on as line from public.deadlines x join public.products p on p.id = x.product_id
+      where p.document_id = $1 order by 1`, [shared])).map((r) => r.line);
+  const thing = { name: 'Mixer', quantity: 1, price: 300, is_tracked: true, warranty_months: 36 };
+  const bread = { name: 'Bread', quantity: 1, price: 5, is_tracked: false };
+
+  it('works out the dates of an online purchase from the delivery', async () => {
+    await save(ANNA, { channel: 'online', purchased_on: '2026-12-17', delivered_on: '2026-12-19', shop_return_days: 30 }, [thing, bread]);
+    expect(await list()).toEqual(['Mixer complaint 2028-12-19', 'Mixer online_return 2027-01-02', 'Mixer warranty 2029-12-19']);
+  });
+  it('asks for the delivery date first, and handles shops and leap years', async () => {
+    await save(ANNA, { channel: 'online', purchased_on: '2026-12-17' }, [{ ...thing, warranty_months: null }]);
+    expect(await list()).toEqual(['Mixer complaint 2028-12-17']);
+    await save(ANNA, { channel: 'shop', purchased_on: '2028-02-29', shop_return_days: 30 }, [{ ...thing, warranty_months: 12 }]);
+    expect(await list()).toEqual(['Mixer complaint 2030-02-28', 'Mixer shop_return 2028-03-30', 'Mixer warranty 2029-02-28']);
+  });
+  it('drops consumer deadlines for a company purchase', async () => {
+    await save(ANNA, { channel: 'online', purchased_on: '2026-12-17', delivered_on: '2026-12-19', is_company_purchase: true }, [thing]);
+    expect(await list()).toEqual(['Mixer warranty 2029-12-19']);
+  });
+  it('keeps a date changed by hand until you go back to the calculated one', async () => {
+    const online = { channel: 'online', purchased_on: '2026-12-17', delivered_on: '2026-12-19' };
+    await save(ANNA, online, [{ ...thing, warranty_months: null }]);
+    const [{ id }] = await as(ANNA, `select id from public.products where document_id = $1`, [shared]);
+    const set = (user: string, day: string | null) => as(user, `select public.set_deadline($1, 'complaint', $2)`, [id, day]);
+    await set(BOB, '2029-05-05');
+    await save(ANNA, { ...online, delivered_on: '2026-12-20' }, [{ ...thing, id, warranty_months: null }]);
+    expect(await list()).toEqual(['Mixer complaint 2029-05-05', 'Mixer online_return 2027-01-03']);
+    await set(BOB, null);
+    expect(await list()).toEqual(['Mixer complaint 2028-12-20', 'Mixer online_return 2027-01-03']);
+    await expect(set(OTHER_HOME, '2029-05-05')).rejects.toThrow(/not found/);
+    await save(ANNA, online, [{ ...thing, id, is_tracked: false }]);
+    expect(await list()).toEqual([]);
+  });
+});
+
+describe('reminders', () => {
+  const keys = JSON.stringify({ p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) });
+  const register = (user: string, name: string) =>
+    as(user, `select public.register_device($1, $2::jsonb)`, [`https://web.push.apple.com/${name}`, keys]);
+  const queue = async (day: string) => (await db.query<Row>(`select private.queue_reminders($1) as n`, [day])).rows[0].n;
+  const waiting = async () =>
+    (await db.query<Row>(`select m.display_name as who, o.message from private.outbox o join public.members m on m.id = o.member_id
+      where o.status = 'queued' order by who, o.message ->> 'kind'`)).rows as { who: string; message: Record<string, unknown> }[];
+  const clear = () => db.exec(`update private.outbox set status = 'sent'`);
+  const token = async () => (await db.query<Row>(`select token from private.push_settings`)).rows[0].token as string;
+  const saveTwo = (visibility: string) =>
+    as(ANNA, `select public.save_document($1, $2::jsonb, $3::jsonb)`, [shared,
+      JSON.stringify({ kind: 'receipt', visibility, shop: 'Audiolux', channel: 'online', purchased_on: '2026-12-17', delivered_on: '2026-12-19' }),
+      JSON.stringify([{ name: 'Headphones', quantity: 1, price: 429, is_tracked: true }, { name: 'Cable', quantity: 1, price: 39, is_tracked: true }])]);
+
+  it('accepts phones only from known push services', async () => {
+    await register(ANNA, 'anna');
+    await register(BOB, 'bob');
+    await expect(as(BOB, `select public.register_device('https://evil.example/push.apple.com/', $1::jsonb)`, [keys])).rejects.toThrow(/check constraint/);
+    await expect(as(BOB, `select public.register_device('https://web.push.apple.com/x', '{}')`)).rejects.toThrow(/Bad keys/);
+    await expect(register(STRANGER, 'x')).rejects.toThrow(/Not a member/);
+    expect(await count(ANNA, 'public.devices')).toBe(1);
+  });
+  it('sends one message per receipt and person, 5 days and 1 day before', async () => {
+    await saveTwo('shared');
+    expect(await queue('2026-12-27')).toBe(0);
+    expect(await queue('2026-12-28')).toBe(2);
+    expect(await waiting()).toEqual(['Anna', 'Bob'].map((who) => ({ who, message: {
+      type: 'deadline', document: shared, shop: 'Audiolux', kind: 'online_return', ends_on: '2027-01-02', days_left: 5, products: ['Headphones', 'Cable'] } })));
+    await clear();
+    expect(await queue('2026-12-28')).toBe(0);
+    expect(await queue('2026-12-30')).toBe(0);
+    expect(await queue('2027-01-01')).toBe(2);
+    expect(await queue('2027-01-02')).toBe(0);
+    expect(await queue('2027-01-03')).toBe(0);
+    await clear();
+  });
+  it('reminds about complaints 30 and 7 days before, and catches up', async () => {
+    expect(await queue('2028-11-18')).toBe(0);
+    expect(await queue('2028-11-25')).toBe(2);
+    expect((await waiting())[0].message).toMatchObject({ kind: 'complaint', days_left: 24 });
+    await clear();
+    // Two for this receipt, and one for Anna's private one.
+    expect(await queue('2028-12-12')).toBe(3);
+    await clear();
+  });
+  it('starts again when the date changes', async () => {
+    const [{ id }] = await as(ANNA, `select id from public.products where document_id = $1 and name = 'Cable'`, [shared]);
+    await as(ANNA, `select public.set_deadline($1, 'online_return', '2027-01-10')`, [id]);
+    expect(await queue('2027-01-05')).toBe(2);
+    expect((await waiting())[0].message).toMatchObject({ products: ['Cable'], ends_on: '2027-01-10' });
+    await clear();
+  });
+  it('keeps private documents and switched-off phones quiet', async () => {
+    await saveTwo('private');
+    expect(await queue('2026-12-28')).toBe(1);
+    expect((await waiting()).map((w) => w.who)).toEqual(['Anna']);
+    await clear();
+    await as(ANNA, `update public.members set notify_phone = false where id = $1`, [anna]);
+    expect(await queue('2027-01-01')).toBe(0);
+    await as(ANNA, `update public.members set notify_phone = true where id = $1`, [anna]);
+    await saveTwo('shared');
+  });
+  it('hands messages out once, and only with the secret token', async () => {
+    const secretToken = await token();
+    for (const call of [`public.job_take('wrong')`, `public.job_keys('wrong')`, `public.job_take(null)`, `public.job_done('', gen_random_uuid(), 'sent', '{}')`])
+      await expect(as(null, `select ${call}`)).rejects.toThrow(/Not allowed/);
+    await expect(as(ANNA, `select public.job_take($1)`, [secretToken])).rejects.toThrow(/permission denied/);
+    await expect(as(ANNA, `select * from private.push_settings`)).rejects.toThrow(/permission denied/);
+
+    await db.exec(`update private.push_settings set function_url = 'https://example.com/send'`);
+    expect((await as(BOB, `select public.send_test_reminder() as r`))[0].r).toBe('ok');
+    const calls = (await db.query<{ headers: Row }>(`select headers from net.calls`)).rows;
+    expect(calls.at(-1)!.headers['x-job-token']).toBe(secretToken);
+
+    const take = async () => (await as(null, `select public.job_take($1) as j`, [secretToken]))[0].j as { id: string; devices: { id: string }[] }[];
+    const [item, ...others] = await take();
+    expect(others).toEqual([]);
+    expect(item).toMatchObject({ message: { type: 'test' }, language: 'en', devices: [{ endpoint: 'https://web.push.apple.com/bob' }] });
+    expect(await take()).toEqual([]);
+    await as(null, `select public.job_done($1, $2, 'failed', $3::uuid[])`, [secretToken, item.id, [item.devices[0].id]]);
+    expect(await count(BOB, 'public.devices')).toBe(0);
+    expect((await as(BOB, `select public.send_test_reminder() as r`))[0].r).toBe('no_device');
+  });
+  it('makes the push keys once and shows only the public one', async () => {
+    const secretToken = await token();
+    const store = async (name: string) =>
+      (await as(null, `select public.job_keys($1, $2, '{"d": "secret"}') as k`, [secretToken, name]))[0].k;
+    expect(await store('first')).toEqual({ public: 'first', private: { d: 'secret' } });
+    expect(await store('second')).toMatchObject({ public: 'first' });
+    expect((await as(ANNA, `select public.push_public_key() as k`))[0].k).toBe('first');
+    expect((await as(STRANGER, `select public.push_public_key() as k`))[0].k).toBeNull();
+  });
+  it('allows five test messages an hour', async () => {
+    const test = async () => (await as(ANNA, `select public.send_test_reminder() as r`))[0].r;
+    for (let i = 0; i < 5; i++) expect(await test()).toBe('ok');
+    expect(await test()).toBe('limit');
   });
 });
