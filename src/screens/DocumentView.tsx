@@ -1,6 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { DetailsFields, finishDetails, useDraft } from '../components/DetailsFields';
 import { PagePicker } from '../components/PagePicker';
 import { BackLink, Message, TornHeader } from '../components/ui';
 import {
@@ -8,8 +7,6 @@ import {
   deleteDocument,
   filesIn,
   linksFor,
-  updateDocument,
-  type Details,
   type Doc,
   type Group,
 } from '../lib/documents';
@@ -35,7 +32,7 @@ interface Props {
 
 export function DocumentView({ client, me, members, doc, onChanged, onDeleted }: Props) {
   const { t, language } = useI18n();
-  const [mode, setMode] = useState<'view' | 'edit' | 'delete' | Group>('view');
+  const [mode, setMode] = useState<'view' | 'delete' | Group>('view');
   const [links, setLinks] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<TextKey | null>(null);
@@ -67,6 +64,8 @@ export function DocumentView({ client, me, members, doc, onChanged, onDeleted }:
     }
   }
 
+  const payer = members.find((m) => m.id === doc.paid_by_id);
+  const paid = doc.is_split ? t('splitFact') : payer && t('paidFact', { name: payer.display_name });
   const count = (group: Group) => String(filesIn(doc, group).length);
   return (
     <div className="screen">
@@ -85,6 +84,29 @@ export function DocumentView({ client, me, members, doc, onChanged, onDeleted }:
       <main>
         {mode === 'view' && (
           <>
+            {doc.status === 'draft' && (
+              <a className="primary" href={`#/document/${doc.id}/check`}>
+                {t('checkNow')}
+              </a>
+            )}
+            {doc.products.length > 0 && (
+              <section>
+                <h2>{t('products')}</h2>
+                <ul className="lines">
+                  {doc.products.map((p) => (
+                    <li key={p.id}>
+                      <span>
+                        {p.name}
+                        {p.quantity !== 1 && <small> × {p.quantity.toLocaleString('pl-PL')}</small>}
+                      </span>
+                      <i aria-hidden="true" />
+                      {p.price !== null && <strong>{formatMoney(p.price, doc.currency)}</strong>}
+                    </li>
+                  ))}
+                </ul>
+                {paid && <p className="hint">{paid}</p>}
+              </section>
+            )}
             {GROUPS.map(({ group, title }) => {
               const files = filesIn(doc, group);
               return (
@@ -118,9 +140,9 @@ export function DocumentView({ client, me, members, doc, onChanged, onDeleted }:
               );
             })}
             <div className="pair last">
-              <button type="button" className="secondary" onClick={() => setMode('edit')}>
+              <a className="secondary" href={`#/document/${doc.id}/check`}>
                 {t('edit')}
-              </button>
+              </a>
               {isOwner && (
                 <button type="button" className="secondary" onClick={() => setMode('delete')}>
                   {t('delete')}
@@ -128,16 +150,6 @@ export function DocumentView({ client, me, members, doc, onChanged, onDeleted }:
               )}
             </div>
           </>
-        )}
-        {mode === 'edit' && (
-          <EditDetails
-            doc={doc}
-            isOwner={isOwner}
-            busy={busy}
-            onCancel={() => setMode('view')}
-            onError={setError}
-            onSave={(details) => run(() => updateDocument(client, doc.id, details), 'errorGeneric', onChanged)}
-          />
         )}
         {(mode === 'main' || mode === 'product' || mode === 'warranty_card') && (
           <MorePages
@@ -165,44 +177,6 @@ export function DocumentView({ client, me, members, doc, onChanged, onDeleted }:
         {error && <Message>{t(error)}</Message>}
       </main>
     </div>
-  );
-}
-
-interface EditProps {
-  doc: Doc;
-  isOwner: boolean;
-  busy: boolean;
-  onCancel: () => void;
-  onError: (error: TextKey | null) => void;
-  onSave: (details: Partial<Details>) => Promise<void>;
-}
-
-function EditDetails({ doc, isOwner, busy, onCancel, onError, onSave }: EditProps) {
-  const { t } = useI18n();
-  const [draft, setDraft] = useDraft({
-    kind: doc.kind,
-    visibility: doc.visibility,
-    shop: doc.shop,
-    purchased_on: doc.purchased_on,
-    total: doc.total,
-  });
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    const details = finishDetails(draft);
-    onError(details ? null : 'errorTotal');
-    if (details) void onSave(details);
-  }
-  return (
-    <form onSubmit={submit}>
-      <h2>{t('details')}</h2>
-      <DetailsFields draft={draft} onChange={setDraft} canChangeVisibility={isOwner} />
-      <button className="primary" disabled={busy}>
-        {t(busy ? 'saving' : 'save')}
-      </button>
-      <button type="button" className="secondary" disabled={busy} onClick={onCancel}>
-        {t('cancel')}
-      </button>
-    </form>
   );
 }
 

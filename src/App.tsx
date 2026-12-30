@@ -7,6 +7,7 @@ import { useAccount } from './lib/useAccount';
 import { useDocuments } from './lib/useDocuments';
 import { replaceRoute, useRoute } from './lib/useRoute';
 import { Add } from './screens/Add';
+import { Check } from './screens/Check';
 import { DocumentView } from './screens/DocumentView';
 import { Home } from './screens/Home';
 import { Notice } from './screens/Notice';
@@ -113,7 +114,7 @@ function SignedIn({ client, me, members, onSaveMe, onSignOut }: SignedInProps) {
         me={me}
         onSaved={async (newId) => {
           await reload();
-          replaceRoute(`document/${newId}`);
+          replaceRoute(`document/${newId}/check`);
         }}
       />
     );
@@ -121,6 +122,20 @@ function SignedIn({ client, me, members, onSaveMe, onSignOut }: SignedInProps) {
   if (screen === 'document' && docs) {
     const doc = docs.find((d) => d.id === id);
     const isGroup = part === 'main' || part === 'product' || part === 'warranty_card';
+    if (doc && part === 'check')
+      return (
+        <Check
+          key={doc.id}
+          client={client}
+          me={me}
+          members={members}
+          doc={doc}
+          onSaved={async () => {
+            await reload();
+            replaceRoute(`document/${doc.id}`);
+          }}
+        />
+      );
     if (doc && isGroup) return <Viewer client={client} doc={doc} group={part as Group} />;
     if (doc)
       return (

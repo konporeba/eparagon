@@ -16,6 +16,7 @@ interface Props {
 export function Home({ me, members, docs, onRetry }: Props) {
   const { t, language } = useI18n();
   const note = (doc: Doc) => {
+    if (doc.status === 'draft') return t('notChecked').toLowerCase();
     if (doc.visibility === 'private') return t('onlyMe').toLowerCase();
     const owner = members.find((m) => m.id === doc.owner_id);
     return owner && owner.id !== me.id ? t('addedBy', { name: owner.display_name }) : null;
@@ -41,7 +42,7 @@ export function Home({ me, members, docs, onRetry }: Props) {
                   <span className="grow">
                     <strong>{doc.shop ?? t('noShop')}</strong>
                     <small>
-                      {[t(doc.kind), doc.purchased_on ? formatDay(doc.purchased_on, language) : t('noDate'), note(doc)]
+                      {[t(doc.kind), doc.purchased_on ? formatDay(doc.purchased_on, language) : t('noDate').toLowerCase(), note(doc)]
                         .filter(Boolean)
                         .join(', ')}
                     </small>

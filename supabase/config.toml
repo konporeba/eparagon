@@ -12,3 +12,6 @@ minimum_password_length = 10
 [auth.email]
 # This switches e-mail sign-in on. New accounts are still blocked above.
 enable_signup = true
+
+[functions.read-document]
+verify_jwt = true

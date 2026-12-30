@@ -193,3 +193,50 @@ describe('files', () => {
     await expect(as(ANNA, `update public.files set page = 9`)).rejects.toThrow(/permission denied/);
   });
 });
+
+describe('reading and saving', () => {
+  const save = (user: string, id: string, details: object, items: object[]) =>
+    as(user, `select public.save_document($1, $2::jsonb, $3::jsonb)`, [id, JSON.stringify(details), JSON.stringify(items)]);
+  const details = { kind: 'invoice', visibility: 'shared', shop: ' Audiolux ', purchased_on: '2026-12-17', delivered_on: '2026-12-19', channel: 'online', total: 468, seller_nip: '5260300291', invoice_number: 'FV/1' };
+  const names = async () =>
+    as(ANNA, `select id, name, position, price::float from public.products where document_id = $1 order by position`, [shared]);
+
+  it('saves details and products together, and keeps the ids of saved products', async () => {
+    const [old] = await names();
+    await save(BOB, shared, { ...details, buyer_id: bob, is_split: true }, [
+      { name: 'Kabel USB-C', quantity: 1, price: 39 },
+      { id: old.id, name: 'Słuchawki', quantity: 1, price: 429 },
+    ]);
+    expect(await names()).toEqual([
+      { id: expect.any(String), name: 'Kabel USB-C', position: 1, price: 39 },
+      { id: old.id, name: 'Słuchawki', position: 2, price: 429 },
+    ]);
+    const [doc] = await as(ANNA, `select shop, status, is_split, total::float from public.documents where id = $1`, [shared]);
+    expect(doc).toEqual({ shop: 'Audiolux', status: 'confirmed', is_split: true, total: 468 });
+    await save(BOB, shared, details, [{ id: old.id, name: 'Słuchawki', quantity: 1, price: 429 }]);
+    expect(await names()).toHaveLength(1);
+  });
+  it('saves nothing if one part is wrong', async () => {
+    await expect(save(ANNA, shared, { ...details, shop: 'New' }, [{ name: '', quantity: 1 }])).rejects.toThrow(/check constraint/);
+    await expect(save(ANNA, shared, { ...details, delivered_on: '2026-12-01' }, [])).rejects.toThrow(/check constraint/);
+    expect((await as(ANNA, `select shop from public.documents where id = $1`, [shared]))[0].shop).toBe('Audiolux');
+    expect(await names()).toHaveLength(1);
+  });
+  it('follows the same access rules', async () => {
+    await expect(save(BOB, secret, details, [])).rejects.toThrow(/not found/);
+    await expect(save(OTHER_HOME, shared, details, [])).rejects.toThrow(/not found/);
+    await expect(save(BOB, shared, { ...details, visibility: 'private' }, [])).rejects.toThrow(/Only the owner/);
+    const [mine] = await as(ANNA, `select id from public.products where document_id = $1`, [secret]);
+    await save(BOB, shared, details, [{ id: mine.id, name: 'Hijack', quantity: 1, price: 1 }]);
+    expect((await as(ANNA, `select name from public.products where id = $1`, [mine.id]))[0].name).toBe('Kettle');
+  });
+  it('limits readings to 40 a day per household', async () => {
+    const start = async (user: string, id: string) => (await as(user, `select public.start_reading($1) as r`, [id]))[0].r;
+    expect(await start(BOB, secret)).toBe('not_found');
+    expect(await start(STRANGER, shared)).toBe('not_found');
+    for (let i = 0; i < 40; i++) expect(await start(i % 2 ? ANNA : BOB, shared)).toBe('ok');
+    expect(await start(ANNA, shared)).toBe('limit');
+    await expect(as(ANNA, `delete from private.readings`)).rejects.toThrow(/permission denied/);
+    await expect(as(null, `select public.start_reading($1)`, [shared])).rejects.toThrow(/permission denied/);
+  });
+});

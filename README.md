@@ -10,8 +10,8 @@ A small web app that keeps receipts and invoices in one place, reads them with C
 | --- | --- | --- |
 | 1 | Sign-in for invited people, tables and access rules, private file storage, two languages | Done |
 | 2 | Add photos or a PDF, several photos per document, view and share the original | Done |
-| 3 | Claude reads receipts and invoices, with "not sure" flags | Next |
-| 4 | Search, filters and duplicate warnings | Planned |
+| 3 | Claude reads receipts and invoices, with "not sure" flags | Done |
+| 4 | Search, filters and duplicate warnings | Next |
 | 5 | Deadlines, phone notifications and e-mail reminders | Planned |
 | 6 | Archive and weekly backup | Planned |
 
@@ -28,6 +28,14 @@ A small web app that keeps receipts and invoices in one place, reads them with C
 - PDFs are saved exactly as they are, up to 20 MB.
 - Either everything is saved or nothing is, so trying again never makes a second copy.
 
+## Reading with Claude
+
+- The photos are saved first. Then the server function `read-document` sends them to the Claude API and returns what it read. A person checks everything before it is saved.
+- Fields Claude doubts are marked. The app adds its own checks: the sum of the products, the date, and the check digit of tax numbers (NIP).
+- If reading fails, or the Claude account has no credit, you can type the details yourself.
+- A household can read 40 documents in 24 hours, so a mistake can't run up costs.
+- The Claude key is stored only as a secret in Supabase. The app never sees it.
+
 ## Set up Supabase
 
 1. Create a project in a region close to you, for example Frankfurt or Ireland.
@@ -41,6 +49,9 @@ A small web app that keeps receipts and invoices in one place, reads them with C
      {"email": "anna@example.com", "name": "Anna", "language": "pl"}
    ]');
    ```
+
+6. **Edge Functions > Secrets:** add `ANTHROPIC_API_KEY` with a key from the Claude Console, and set a monthly spending limit there.
+7. Deploy the function: `npx supabase functions deploy read-document`.
 
 ## Put it online
 

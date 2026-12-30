@@ -16,26 +16,50 @@ export interface StoredFile {
   mime_type: string;
 }
 
+export interface Product {
+  id: string;
+  position: number;
+  name: string;
+  quantity: number;
+  price: number | null;
+}
+
+/** Everything a person can fill in or correct. */
 export interface Details {
   kind: Kind;
   visibility: Visibility;
   shop: string | null;
   purchased_on: string | null;
+  delivered_on: string | null;
+  channel: 'shop' | 'online' | null;
+  currency: string;
   total: number | null;
+  invoice_number: string | null;
+  seller_nip: string | null;
+  buyer_nip: string | null;
+  is_company_purchase: boolean;
+  buyer_id: string | null;
+  paid_by_id: string | null;
+  is_split: boolean;
 }
 
 export interface Doc extends Details {
   id: string;
   owner_id: string;
   household_id: string;
-  currency: string;
+  status: 'draft' | 'confirmed';
   created_at: string;
   files: StoredFile[];
+  products: Product[];
 }
 
+/** A product as it is sent for saving. New products have no id yet. */
+export type ProductInput = Pick<Product, 'name' | 'quantity' | 'price'> & { id?: string };
+
 const BUCKET = 'documents';
-const FIELDS =
-  'id, owner_id, household_id, kind, visibility, shop, purchased_on, total, currency, created_at, files (id, role, page, storage_path, mime_type)';
+const FIELDS = `id, owner_id, household_id, kind, visibility, status, shop, purchased_on, delivered_on, channel,
+  currency, total, invoice_number, seller_nip, buyer_nip, is_company_purchase, buyer_id, paid_by_id, is_split, created_at,
+  files (id, role, page, storage_path, mime_type), products (id, position, name, quantity, price)`;
 
 export const groupOf = (role: Role): Group => (role === 'receipt' || role === 'invoice' ? 'main' : role);
 
@@ -50,7 +74,9 @@ export async function listDocuments(client: SupabaseClient): Promise<Doc[]> {
     .is('archived_at', null)
     .order('created_at', { ascending: false });
   if (error) throw error;
-  return data as unknown as Doc[];
+  const docs = data as unknown as Doc[];
+  docs.forEach((doc) => doc.products.sort((a, b) => a.position - b.position));
+  return docs;
 }
 
 async function uploadPages(client: SupabaseClient, doc: Pick<Doc, 'id' | 'household_id'>, role: Role, first: number, pages: Page[]) {
@@ -83,7 +109,12 @@ async function uploadPages(client: SupabaseClient, doc: Pick<Doc, 'id' | 'househ
 }
 
 /** Saves everything or nothing, so trying again never makes a second copy. */
-export async function createDocument(client: SupabaseClient, me: Member, details: Details, pages: Page[]): Promise<string> {
+export async function createDocument(
+  client: SupabaseClient,
+  me: Member,
+  details: Pick<Details, 'kind' | 'visibility'>,
+  pages: Page[],
+): Promise<string> {
   const { data, error } = await client
     .from('documents')
     .insert({ ...details, household_id: me.household_id, owner_id: me.id })
@@ -105,8 +136,8 @@ export async function addPages(client: SupabaseClient, doc: Doc, group: Group, p
   await uploadPages(client, doc, group === 'main' ? doc.kind : group, last + 1, pages);
 }
 
-export async function updateDocument(client: SupabaseClient, id: string, changes: Partial<Details>): Promise<void> {
-  const { error } = await client.from('documents').update(changes).eq('id', id).select('id').single();
+export async function saveDetails(client: SupabaseClient, id: string, details: Details, products: ProductInput[]): Promise<void> {
+  const { error } = await client.rpc('save_document', { target: id, details, items: products });
   if (error) throw error;
 }
 

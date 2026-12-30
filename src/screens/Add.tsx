@@ -1,10 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { DetailsFields, finishDetails, useDraft } from '../components/DetailsFields';
 import { PagePicker } from '../components/PagePicker';
-import { BackLink, Message, TornHeader } from '../components/ui';
-import { createDocument } from '../lib/documents';
-import { today } from '../lib/format';
+import { BackLink, Choice, Message, TornHeader } from '../components/ui';
+import { createDocument, type Visibility } from '../lib/documents';
 import { useI18n, type TextKey } from '../lib/i18n';
 import type { Page } from '../lib/photos';
 import type { Member } from '../lib/supabase';
@@ -18,20 +16,18 @@ interface Props {
 export function Add({ client, me, onSaved }: Props) {
   const { t } = useI18n();
   const [pages, setPages] = useState<Page[]>([]);
-  const [draft, setDraft] = useDraft({ kind: 'receipt', visibility: 'shared', shop: '', purchased_on: today(), total: null });
+  const [visibility, setVisibility] = useState<Visibility>('shared');
   const [reading, setReading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<TextKey | null>(null);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const details = finishDetails(draft);
     if (pages.length === 0) return setError('errorNoFile');
-    if (!details) return setError('errorTotal');
     setError(null);
     setSaving(true);
     try {
-      onSaved(await createDocument(client, me, details, pages));
+      onSaved(await createDocument(client, me, { kind: 'receipt', visibility }, pages));
     } catch {
       setError('errorSave');
       setSaving(false);
@@ -47,12 +43,23 @@ export function Add({ client, me, onSaved }: Props) {
       <main>
         <PagePicker pages={pages} onChange={setPages} disabled={saving} onBusy={setReading} />
         <form onSubmit={submit}>
-          <h2>{t('details')}</h2>
-          <DetailsFields draft={draft} onChange={setDraft} canChangeVisibility />
+          <div className="field">
+            <span aria-hidden="true">{t('visibleTo')}</span>
+            <Choice
+              label={t('visibleTo')}
+              value={visibility}
+              options={[
+                { value: 'shared', text: t('both') },
+                { value: 'private', text: t('onlyMe') },
+              ]}
+              onChange={setVisibility}
+            />
+          </div>
           {error && <Message>{t(error)}</Message>}
           <button className="primary" disabled={saving || reading}>
-            {t(saving ? 'saving' : 'save')}
+            {t(saving ? 'saving' : 'saveAndRead')}
           </button>
+          <p className="hint">{t('savedFirst')}</p>
         </form>
       </main>
     </div>
