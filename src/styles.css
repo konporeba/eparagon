@@ -1,0 +1,232 @@
+:root {
+  --ink: #231942;
+  --coral: #ff7d6b;
+  --soft: #ffe1db;
+  --lavender: #f1edf7;
+  --line: #b9b3cc;
+  --muted: #675f80;
+  --alert: #a8321f;
+  color: var(--ink);
+  background: #fff;
+  font: 400 17px/1.45 'Outfit Variable', system-ui, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+h1,
+h2,
+p,
+ul {
+  margin: 0;
+}
+h1 {
+  font-size: 1.8rem;
+  line-height: 1.12;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+h2 {
+  font-size: 1.2rem;
+  line-height: 1.25;
+  font-weight: 700;
+}
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.screen {
+  min-height: 100dvh;
+  max-width: 480px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 20px 20px calc(24px + env(safe-area-inset-bottom));
+}
+main > .switch:last-child {
+  margin-top: auto;
+}
+form,
+.stack,
+section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* The bottom edge is torn like a receipt. */
+.torn {
+  background: var(--coral);
+  padding: calc(18px + env(safe-area-inset-top)) 20px 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - 11px) no-repeat,
+    conic-gradient(from -45deg at bottom, #000 90deg, transparent 0) bottom / 24px 12px repeat-x;
+}
+.torn .gonek {
+  align-self: center;
+}
+.tagline {
+  text-align: center;
+  font-size: 1.15rem;
+  font-weight: 500;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.logo {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  font-size: 1.8rem;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.logo svg {
+  height: 0.72em;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+input {
+  height: 54px;
+  padding: 0 16px;
+  border: 1.5px solid var(--muted);
+  border-radius: 12px;
+  background: #fff;
+  color: inherit;
+  font: 500 1.05rem 'Outfit Variable', system-ui, sans-serif;
+}
+input.code {
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.16em;
+}
+
+button {
+  min-height: 48px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 600 1.05rem 'Outfit Variable', system-ui, sans-serif;
+  cursor: pointer;
+}
+button.primary,
+button.secondary {
+  min-height: 56px;
+  padding: 0 24px;
+  border-radius: 28px;
+}
+button.primary {
+  background: var(--ink);
+  color: #fff;
+}
+button.primary:disabled {
+  background: var(--lavender);
+  color: var(--muted);
+  cursor: default;
+}
+button.secondary {
+  border: 1.5px solid var(--ink);
+}
+button.quiet {
+  padding: 0 4px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+button.back {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  text-decoration: none;
+}
+button.back svg {
+  width: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.switch {
+  display: flex;
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--lavender);
+}
+.switch button {
+  flex: 1;
+  border-radius: 12px;
+}
+.switch button[aria-pressed='true'] {
+  background: var(--ink);
+  color: #fff;
+}
+
+.message {
+  padding: 12px 16px;
+  border-radius: 12px;
+  font-weight: 500;
+}
+.message.error {
+  background: var(--soft);
+  color: var(--alert);
+}
+.message.ok {
+  background: var(--lavender);
+}
+
+.empty {
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+}
+.empty p {
+  max-width: 32ch;
+  color: var(--muted);
+}
+.people {
+  padding: 0;
+  list-style: none;
+}
+.people li {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.people small {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.loading {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+}

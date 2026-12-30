@@ -1,0 +1,20 @@
+project_id = "eparagon"
+
+[api]
+schemas = ["public"]
+
+[auth]
+site_url = "http://localhost:5173"
+# People are added by the project owner. Nobody can sign up on their own.
+enable_signup = false
+
+[auth.email]
+# This switches e-mail sign-in on. New accounts are still blocked above.
+enable_signup = true
+enable_confirmations = true
+otp_length = 6
+otp_expiry = 900
+
+[auth.email.template.magic_link]
+subject = "Kod do eParagon / Your eParagon code"
+content_path = "./supabase/templates/code.html"
