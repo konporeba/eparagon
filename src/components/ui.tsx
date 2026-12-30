@@ -133,3 +133,31 @@ export function PasswordField({ label, value, onChange, autoComplete, minLength 
     </>
   );
 }
+
+export function NavBar({ current }: { current: 'home' | 'search' }) {
+  const { t } = useI18n();
+  return (
+    <nav className="dock" aria-label={t('menu')}>
+      <a href="#/" aria-current={current === 'home' ? 'page' : undefined}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6 3H18V20L15 17.5L12 20L9 17.5L6 20ZM9 8H15M9 12H13" />
+        </svg>
+        {t('receipts')}
+      </a>
+      <a className="primary" href="#/add">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 8H8L10 5H14L16 8H20V19H4Z" />
+          <circle cx="12" cy="13" r="3.5" />
+        </svg>
+        {t('add')}
+      </a>
+      <a href="#/search" aria-current={current === 'search' ? 'page' : undefined}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="11" cy="11" r="6.5" />
+          <path d="M16 16L21 21" />
+        </svg>
+        {t('search')}
+      </a>
+    </nav>
+  );
+}

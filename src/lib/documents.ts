@@ -48,6 +48,7 @@ export interface Doc extends Details {
   owner_id: string;
   household_id: string;
   status: 'draft' | 'confirmed';
+  archived_at: string | null;
   created_at: string;
   files: StoredFile[];
   products: Product[];
@@ -58,7 +59,7 @@ export type ProductInput = Pick<Product, 'name' | 'quantity' | 'price'> & { id?:
 
 const BUCKET = 'documents';
 const FIELDS = `id, owner_id, household_id, kind, visibility, status, shop, purchased_on, delivered_on, channel,
-  currency, total, invoice_number, seller_nip, buyer_nip, is_company_purchase, buyer_id, paid_by_id, is_split, created_at,
+  currency, total, invoice_number, seller_nip, buyer_nip, is_company_purchase, buyer_id, paid_by_id, is_split, archived_at, created_at,
   files (id, role, page, storage_path, mime_type), products (id, position, name, quantity, price)`;
 
 export const groupOf = (role: Role): Group => (role === 'receipt' || role === 'invoice' ? 'main' : role);
@@ -67,16 +68,24 @@ export function filesIn(doc: Doc, group: Group): StoredFile[] {
   return doc.files.filter((f) => groupOf(f.role) === group).sort((a, b) => a.page - b.page);
 }
 
+const PAGE_SIZE = 500;
+
+/** Loads everything the person may see, archived documents included. */
 export async function listDocuments(client: SupabaseClient): Promise<Doc[]> {
-  const { data, error } = await client
-    .from('documents')
-    .select(FIELDS)
-    .is('archived_at', null)
-    .order('created_at', { ascending: false });
-  if (error) throw error;
-  const docs = data as unknown as Doc[];
-  docs.forEach((doc) => doc.products.sort((a, b) => a.position - b.position));
-  return docs;
+  const docs: Doc[] = [];
+  for (;;) {
+    const { data, error } = await client
+      .from('documents')
+      .select(FIELDS)
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(docs.length, docs.length + PAGE_SIZE - 1);
+    if (error) throw error;
+    const batch = data as unknown as Doc[];
+    batch.forEach((doc) => doc.products.sort((a, b) => a.position - b.position));
+    docs.push(...batch);
+    if (batch.length < PAGE_SIZE) return docs;
+  }
 }
 
 async function uploadPages(client: SupabaseClient, doc: Pick<Doc, 'id' | 'household_id'>, role: Role, first: number, pages: Page[]) {

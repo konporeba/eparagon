@@ -2,23 +2,26 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import type { SupabaseClient } from '@supabase/supabase-js';
 import gonek from '../assets/gonek-cheer.svg';
 import { BackLink, Choice, Message, TornHeader } from '../components/ui';
-import { filesIn, saveDetails, type Doc } from '../lib/documents';
+import { deleteDocument, filesIn, listDocuments, saveDetails, type Doc } from '../lib/documents';
 import { applyReading, draftFrom, finishDraft, newProduct, sumOf, type Draft, type ProductDraft } from '../lib/draft';
+import { findDuplicate } from '../lib/duplicates';
 import { formatMoney, parseAmount } from '../lib/format';
 import { useI18n, type TextKey } from '../lib/i18n';
 import { problemTexts, readDocument, type DocumentField, type ProductField } from '../lib/reading';
 import type { Member } from '../lib/supabase';
+import { Duplicate } from './Duplicate';
 
 interface Props {
   client: SupabaseClient;
   me: Member;
   members: Member[];
   doc: Doc;
-  onSaved: () => void | Promise<void>;
+  /** Gets the document to show next: this one, or the saved one it duplicates. */
+  onDone: (id: string) => Promise<void>;
 }
 
 /** Reads a new document with Claude, then lets a person check and save the result. */
-export function Check({ client, me, members, doc, onSaved }: Props) {
+export function Check({ client, me, members, doc, onDone }: Props) {
   const { t } = useI18n();
   const [draft, setDraft] = useState<Draft>(() => draftFrom(doc, me.id));
   const [reading, setReading] = useState(false);
@@ -48,20 +51,63 @@ export function Check({ client, me, members, doc, onSaved }: Props) {
     };
   }, [isNew, read]);
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
+  const [twin, setTwin] = useState<Doc | null>(null);
+
+  async function save(skipDuplicates: boolean) {
     const finished = finishDraft(draft);
     if ('error' in finished) return setError(finished.error);
     setError(null);
     setSaving(true);
     try {
+      if (isNew && !skipDuplicates) {
+        // Ask the server again, because the same receipt may have just been saved on another phone.
+        const all = await listDocuments(client).catch(() => []);
+        const found = findDuplicate({ ...finished.details, id: doc.id }, all);
+        if (found) {
+          setTwin(found);
+          setSaving(false);
+          return;
+        }
+      }
       await saveDetails(client, doc.id, finished.details, finished.products);
-      await onSaved();
+      await onDone(doc.id);
     } catch {
+      setTwin(null);
       setError('errorSaveDetails');
       setSaving(false);
     }
   }
+
+  async function removeCopy(saved: Doc) {
+    setSaving(true);
+    try {
+      await deleteDocument(client, doc.id);
+      await onDone(saved.id);
+    } catch {
+      setTwin(null);
+      setError('errorGeneric');
+      setSaving(false);
+    }
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    void save(false);
+  }
+
+  if (twin)
+    return (
+      <Duplicate
+        draft={draft}
+        saved={twin}
+        members={members}
+        busy={saving}
+        canDelete={doc.owner_id === me.id}
+        onBack={() => setTwin(null)}
+        onSame={() => void removeCopy(twin)}
+        onDifferent={() => void save(true)}
+      />
+    );
 
   const header = (
     <TornHeader>
@@ -76,7 +122,7 @@ export function Check({ client, me, members, doc, onSaved }: Props) {
         {header}
         <main className="empty">
           <img className="reading" src={gonek} alt="" width="190" height="240" />
-          <h2 role="status">{t('reading')}</h2>
+          <h2 aria-live="polite">{t('reading')}</h2>
           <p>{t('readingHelp')}</p>
           <button
             type="button"

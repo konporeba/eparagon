@@ -1,5 +1,5 @@
 import gonek from '../assets/gonek-cheer.svg';
-import { KindIcon, Logo, Message, TornHeader } from '../components/ui';
+import { KindIcon, Logo, Message, NavBar, TornHeader } from '../components/ui';
 import type { Doc } from '../lib/documents';
 import { formatDay, formatMoney } from '../lib/format';
 import { useI18n } from '../lib/i18n';
@@ -15,6 +15,7 @@ interface Props {
 
 export function Home({ me, members, docs, onRetry }: Props) {
   const { t, language } = useI18n();
+  const active = docs?.filter((doc) => !doc.archived_at);
   const note = (doc: Doc) => {
     if (doc.status === 'draft') return t('notChecked').toLowerCase();
     if (doc.visibility === 'private') return t('onlyMe').toLowerCase();
@@ -32,10 +33,10 @@ export function Home({ me, members, docs, onRetry }: Props) {
         </div>
         <h1>{t('greeting', { name: me.display_name })}</h1>
       </TornHeader>
-      {docs && docs.length > 0 ? (
+      {active && active.length > 0 ? (
         <main>
           <ul className="docs">
-            {docs.map((doc) => (
+            {active.map((doc) => (
               <li key={doc.id}>
                 <a href={`#/document/${doc.id}`}>
                   <KindIcon kind={doc.kind} />
@@ -73,15 +74,7 @@ export function Home({ me, members, docs, onRetry }: Props) {
           )}
         </main>
       )}
-      <div className="dock">
-        <a className="primary" href="#/add">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M4 8H8L10 5H14L16 8H20V19H4Z" />
-            <circle cx="12" cy="13" r="3.5" />
-          </svg>
-          {t('add')}
-        </a>
-      </div>
+      <NavBar current="home" />
     </div>
   );
 }

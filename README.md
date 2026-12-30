@@ -11,8 +11,8 @@ A small web app that keeps receipts and invoices in one place, reads them with C
 | 1 | Sign-in for invited people, tables and access rules, private file storage, two languages | Done |
 | 2 | Add photos or a PDF, several photos per document, view and share the original | Done |
 | 3 | Claude reads receipts and invoices, with "not sure" flags | Done |
-| 4 | Search, filters and duplicate warnings | Next |
-| 5 | Deadlines, phone notifications and e-mail reminders | Planned |
+| 4 | Search, filters and duplicate warnings | Done |
+| 5 | Deadlines, phone notifications and e-mail reminders | Next |
 | 6 | Archive and weekly backup | Planned |
 
 ## How access works
@@ -35,6 +35,11 @@ A small web app that keeps receipts and invoices in one place, reads them with C
 - If reading fails, or the Claude account has no credit, you can type the details yourself.
 - A household can read 40 documents in 24 hours, so a mistake can't run up costs.
 - The Claude key is stored only as a secret in Supabase. The app never sees it.
+
+## Search and duplicates
+
+- Search finds products, shops, prices, invoice numbers and dates, with or without Polish letters: `slu`, `149,99`, `grudzień 2026`.
+- Before a new document is saved, the app looks for one with the same date, total and shop. If a receipt and an invoice belong to the same purchase, it suggests keeping both.
 
 ## Set up Supabase
 

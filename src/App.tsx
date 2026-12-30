@@ -11,6 +11,7 @@ import { Check } from './screens/Check';
 import { DocumentView } from './screens/DocumentView';
 import { Home } from './screens/Home';
 import { Notice } from './screens/Notice';
+import { Search } from './screens/Search';
 import { Settings } from './screens/Settings';
 import { SignIn } from './screens/SignIn';
 import { Viewer } from './screens/Viewer';
@@ -119,6 +120,8 @@ function SignedIn({ client, me, members, onSaveMe, onSignOut }: SignedInProps) {
       />
     );
 
+  if (screen === 'search' && docs) return <Search docs={docs} />;
+
   if (screen === 'document' && docs) {
     const doc = docs.find((d) => d.id === id);
     const isGroup = part === 'main' || part === 'product' || part === 'warranty_card';
@@ -130,9 +133,9 @@ function SignedIn({ client, me, members, onSaveMe, onSignOut }: SignedInProps) {
           me={me}
           members={members}
           doc={doc}
-          onSaved={async () => {
+          onDone={async (id) => {
             await reload();
-            replaceRoute(`document/${doc.id}`);
+            replaceRoute(`document/${id}`);
           }}
         />
       );
