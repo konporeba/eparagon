@@ -193,3 +193,18 @@ describe('who can reach the copy', () => {
     expect(await due()).toBe(true);
   });
 });
+
+it('never updates or deletes without a WHERE, which Supabase refuses through its API', async () => {
+  const { rows } = await db.query<{ name: string; body: string }>(`
+    select p.proname as name, p.prosrc as body from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.prosecdef`);
+  const bad = rows.flatMap(({ name, body }) =>
+    body
+      .replace(/--.*$/gm, '')
+      .split(';')
+      .filter((statement) => /\b(update\s+[\w.]+(\s+\w+)?\s+set|delete\s+from)\b/i.test(statement) && !/\bwhere\b/i.test(statement))
+      .map(() => name),
+  );
+  expect(rows.length).toBeGreaterThan(5);
+  expect(bad).toEqual([]);
+});
