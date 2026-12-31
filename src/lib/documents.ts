@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { DeadlineKind } from '../../supabase/functions/send-reminders/messages';
+import { today } from './format';
 import type { Page } from './photos';
 import type { Member } from './supabase';
 
@@ -60,6 +61,8 @@ export interface Doc extends Details {
   household_id: string;
   status: 'draft' | 'confirmed';
   archived_at: string | null;
+  /** The day someone chose to keep it active. */
+  kept_on: string | null;
   created_at: string;
   files: StoredFile[];
   products: Product[];
@@ -70,7 +73,7 @@ export type ProductInput = Pick<Product, 'name' | 'quantity' | 'price' | 'is_tra
 
 const BUCKET = 'documents';
 const FIELDS = `id, owner_id, household_id, kind, visibility, status, shop, purchased_on, delivered_on, channel, shop_return_days,
-  currency, total, invoice_number, seller_nip, buyer_nip, is_company_purchase, buyer_id, paid_by_id, is_split, archived_at, created_at,
+  currency, total, invoice_number, seller_nip, buyer_nip, is_company_purchase, buyer_id, paid_by_id, is_split, archived_at, kept_on, created_at,
   files (id, role, page, storage_path, mime_type),
   products (id, position, name, quantity, price, is_tracked, warranty_months, deadlines (kind, ends_on, is_calculated))`;
 
@@ -173,6 +176,17 @@ export async function setWarranty(client: SupabaseClient, product: string, month
   const { error } = await client.rpc('set_warranty', { product, months });
   if (error) throw error;
 }
+
+async function change(client: SupabaseClient, id: string, values: Partial<Pick<Doc, 'archived_at' | 'kept_on'>>) {
+  const { error } = await client.from('documents').update(values).eq('id', id).select('id').single();
+  if (error) throw error;
+}
+
+export const setArchived = (client: SupabaseClient, id: string, archived: boolean) =>
+  change(client, id, { archived_at: archived ? new Date().toISOString() : null });
+
+/** "Keep it active": the app stops asking until a later deadline passes. */
+export const keepActive = (client: SupabaseClient, id: string) => change(client, id, { kept_on: today() });
 
 export async function deleteDocument(client: SupabaseClient, id: string): Promise<void> {
   const { data, error } = await client.from('files').select('storage_path').eq('document_id', id);

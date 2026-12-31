@@ -74,7 +74,10 @@ export function Search({ docs }: { docs: Doc[] }) {
                     <KindIcon kind={doc.kind} />
                     <span className="grow">
                       <strong>{product?.name ?? shop}</strong>
-                      <small>{product ? `${shop}, ${day}` : `${t(doc.kind)}, ${day}`}</small>
+                      <small>
+                        {product ? shop : t(doc.kind)}, {day}
+                        {doc.archived_at && `, ${t('inArchive').toLowerCase()}`}
+                      </small>
                     </span>
                     {amount !== null && <span className="money">{formatMoney(amount, doc.currency)}</span>}
                   </a>

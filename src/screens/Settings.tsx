@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { BackLink, LanguageSwitch, Message, PasswordField, TornHeader } from '../components/ui';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Reminders } from '../components/Reminders';
+import { useBackup } from '../lib/backup';
+import { formatDay, today } from '../lib/format';
 import { useI18n } from '../lib/i18n';
 import type { Member } from '../lib/supabase';
 
@@ -15,7 +17,8 @@ interface Props {
 }
 
 export function Settings({ client, me, members, onSave, onChangePassword, onSignOut }: Props) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const backup = useBackup(client);
   const [name, setName] = useState(me.display_name);
   const [result, setResult] = useState<'saved' | 'errorGeneric' | null>(null);
 
@@ -65,6 +68,14 @@ export function Settings({ client, me, members, onSave, onChangePassword, onSign
             ))}
           </ul>
         </section>
+        {backup && (
+          <section>
+            <h2>{t('backup')}</h2>
+            <p>{backup.last ? t('backupLast', { day: formatDay(today(new Date(backup.last)), language) }) : t('backupNone')}</p>
+            {backup.late && <Message>{t('backupLate')}</Message>}
+            <p className="hint">{t('backupHelp')}</p>
+          </section>
+        )}
         <ChangePassword email={me.email} onChange={onChangePassword} />
         <button type="button" className="secondary" onClick={onSignOut}>
           {t('signOut')}

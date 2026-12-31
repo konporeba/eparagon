@@ -12,7 +12,13 @@ export interface DeadlineMessage {
   days_left: number;
   products: string[];
 }
-export type Message = DeadlineMessage | { type: 'test' };
+export interface ArchiveMessage {
+  type: 'archive';
+  document: string;
+  shop: string | null;
+  products: string[];
+}
+export type Message = DeadlineMessage | ArchiveMessage | { type: 'test' };
 
 const isReturn = (kind: DeadlineKind) => kind === 'online_return' || kind === 'shop_return';
 
@@ -53,12 +59,20 @@ export function notification(message: Message, language: Language): Notification
       ? { title: 'Powiadomienia działają', body: 'Tak będą wyglądać przypomnienia z eParagon.', path: '#/settings', tag: 'test' }
       : { title: 'Notifications work', body: 'This is what eParagon’s reminders will look like.', path: '#/settings', tag: 'test' };
 
+  const what = [productList(message.products, language), message.shop].filter(Boolean).join(', ');
+  if (message.type === 'archive')
+    return {
+      title: language === 'pl' ? 'Przenieść do archiwum?' : 'Time to archive?',
+      body: language === 'pl' ? `${what}. Wszystkie terminy minęły.` : `${what}. All deadlines have passed.`,
+      path: `#/document/${message.document}/archive`,
+      tag: `${message.document}-archive`,
+    };
+
   const day = new Date(`${message.ends_on}T00:00:00Z`).toLocaleDateString(language === 'pl' ? 'pl-PL' : 'en-GB', {
     day: 'numeric',
     month: 'long',
     timeZone: 'UTC',
   });
-  const what = [productList(message.products, language), message.shop].filter(Boolean).join(', ');
   return {
     title: daysLeft(message.kind, message.days_left, language),
     body: language === 'pl' ? `${what}. Termin: ${day}.` : `${what}. Until ${day}.`,

@@ -13,7 +13,7 @@ A small web app that keeps receipts and invoices in one place, reads them with C
 | 3 | Claude reads receipts and invoices, with "not sure" flags | Done |
 | 4 | Search, filters and duplicate warnings | Done |
 | 5 | Return, complaint and warranty deadlines, with phone notifications | Done |
-| 6 | Archive and weekly backup | Next |
+| 6 | Archive question and nightly backup | Done |
 
 ## How access works
 
@@ -56,6 +56,54 @@ A small web app that keeps receipts and invoices in one place, reads them with C
 - A daily job in the database collects the reminders, and the server function `send-reminders` encrypts and sends them. Private documents only remind their owner.
 - On an iPhone, notifications work only when the app is opened from the home screen (iOS 16.4 or newer).
 
+## Archive
+
+The day after the last deadline of a receipt, the app asks if it should go to the archive. Archived documents stay in search and send no reminders. "Keep it active" ends the question, unless a later deadline passes. Nothing is archived or deleted automatically.
+
+## Backup
+
+Supabase's free plan has no backups, so the server function `backup` makes a copy every night in the storage of the Cloudflare Worker that hosts the app (Workers KV, free up to 1 GB).
+
+- It copies new photos and all details, private documents included, then reads the details and one photo back to check them. Passwords and registered phones aren't copied.
+- It keeps the 30 newest copies of the details. Photos deleted in the app stay for 30 more days.
+- A failed or unfinished copy is tried again every hour. After three days without a complete copy, the app shows a warning.
+- The job signs every request. The Worker only knows the public half of the key (`BACKUP_PUBLIC_KEY` in `wrangler.jsonc`), so there is no secret to copy.
+
+**Set it up:** deploy the function, then run this in the SQL Editor.
+
+```sql
+update private.backup_settings set function_url = 'https://YOUR-PROJECT.supabase.co/functions/v1/backup' where only_row;
+select private.wake_backup();
+-- A few seconds later:
+select public_key from private.backup_settings;
+```
+
+Put that key into `wrangler.jsonc` and publish. Then start the first copy:
+
+```sql
+update private.backup_settings set target_url = 'https://YOUR-WORKER.workers.dev' where only_row;
+select private.wake_backup();
+```
+
+**Bring back deleted documents.** Documents that still exist aren't changed.
+
+```sql
+select private.wake_backup('{"restore": true}');
+-- Or an older copy, by its name:
+select private.wake_backup('{"restore": true, "copy": "2026-12-31T02-23-00.json"}');
+-- The result:
+select last_restore from private.backup_settings;
+```
+
+**Move to a new Supabase project.** Do the setup below without creating a household, and set the backup up with the new project's key. Restore before the first new copy is made, so start with the restore in the same step:
+
+```sql
+update private.backup_settings set target_url = 'https://YOUR-WORKER.workers.dev', last_success_at = now() where only_row;
+select private.wake_backup('{"restore": true}');
+```
+
+Then add your user again with the same e-mail address. It is connected to your documents when you sign in.
+
 ## Set up Supabase
 
 1. Create a project in a region close to you, for example Frankfurt or Ireland.
@@ -71,7 +119,7 @@ A small web app that keeps receipts and invoices in one place, reads them with C
    ```
 
 6. **Edge Functions > Secrets:** add `ANTHROPIC_API_KEY` with a key from the Claude Console, and set a monthly spending limit there.
-7. Deploy the functions: `npx supabase functions deploy read-document send-reminders`.
+7. Deploy the functions: `npx supabase functions deploy read-document send-reminders backup`.
 8. **SQL Editor:** tell the database where the reminder function is, then run it once. It creates its own notification keys and stores them in the database, so there is nothing to copy.
 
    ```sql

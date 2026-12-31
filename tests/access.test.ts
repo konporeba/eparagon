@@ -1,35 +1,6 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { PGlite } from '@electric-sql/pglite';
+import type { PGlite } from '@electric-sql/pglite';
 import { beforeAll, describe, expect, it } from 'vitest';
-
-// Runs the real migrations in an in-memory Postgres, with small stand-ins for
-// the parts of Supabase it depends on (roles, auth.users, storage.objects).
-const SUPABASE_STANDINS = `
-  create role anon nologin;
-  create role authenticated nologin;
-  create role service_role nologin bypassrls;
-  create schema auth;
-  create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz);
-  create function auth.uid() returns uuid language sql stable as
-    $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-  grant usage on schema auth to anon, authenticated, service_role;
-  create schema storage;
-  create table storage.buckets (
-    id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]
-  );
-  create table storage.objects (
-    id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets (id), name text
-  );
-  alter table storage.objects enable row level security;
-  grant usage on schema storage to authenticated;
-  grant select, insert, delete on storage.objects to authenticated;
-  grant usage on schema public to anon, authenticated, service_role;
-  create schema net;
-  create table net.calls (url text, headers jsonb);
-  create function net.http_post(url text, headers jsonb, body jsonb) returns bigint language sql as
-    $$ insert into net.calls values (url, headers) returning 1 $$;
-  alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-`;
+import { emptyDatabase } from './database';
 
 const ANNA = '00000000-0000-4000-8000-00000000000a';
 const BOB = '00000000-0000-4000-8000-00000000000b';
@@ -57,11 +28,7 @@ let shared: string;
 let secret: string;
 
 beforeAll(async () => {
-  db = new PGlite();
-  await db.exec(SUPABASE_STANDINS);
-  // The schedule needs extensions that only a real Supabase project has.
-  for (const file of readdirSync('supabase/migrations').filter((f) => !f.includes('schedule')).sort())
-    await db.exec(readFileSync(`supabase/migrations/${file}`, 'utf8'));
+  db = await emptyDatabase();
   await db.exec(`
     insert into auth.users values
       ('${ANNA}', 'Anna@example.com', now()), ('${BOB}', 'bob@example.com', now()),
@@ -398,5 +365,53 @@ describe('reminders', () => {
     const test = async () => (await as(ANNA, `select public.send_test_reminder() as r`))[0].r;
     for (let i = 0; i < 5; i++) expect(await test()).toBe('ok');
     expect(await test()).toBe('limit');
+  });
+});
+
+describe('the archive', () => {
+  const DAY = '2028-12-19';
+  let doc: string;
+  const ask = async (day: string) =>
+    (await db.query<Row>(`select private.queue_archive_questions($1) as n`, [day])).rows[0].n;
+  const set = (user: string, changes: string) => as(user, `update public.documents set ${changes} where id = $1 returning id`, [doc]);
+
+  beforeAll(async () => {
+    await db.exec(`delete from private.outbox; delete from public.devices; update public.documents set archived_at = now();`);
+    for (const user of [ANNA, BOB])
+      await as(user, `select public.register_device($1, $2)`, [
+        `https://web.push.apple.com/archive-${user}`, JSON.stringify({ p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) }),
+      ]);
+    [{ id: doc }] = (await as(ANNA, `insert into public.documents (household_id, owner_id) values ($1, $2) returning id`, [home, anna])) as { id: string }[];
+    await as(ANNA, `select public.save_document($1, $2, $3)`, [
+      doc,
+      JSON.stringify({ kind: 'receipt', visibility: 'shared', shop: 'Audiolux', purchased_on: '2026-12-17', delivered_on: '2026-12-19', channel: 'online' }),
+      JSON.stringify([{ name: 'Mixer', quantity: 1, price: 429, is_tracked: true }]),
+    ]);
+  });
+
+  it('asks every member once, the day after the last deadline', async () => {
+    expect(await ask(DAY)).toBe(0);
+    expect(await ask('2028-12-20')).toBe(2);
+    expect(await ask('2028-12-21')).toBe(0);
+    const { rows } = await db.query<Row>(`select message from private.outbox`);
+    expect(rows[0].message).toEqual({ type: 'archive', document: doc, shop: 'Audiolux', products: ['Mixer'] });
+  });
+  it('stays quiet for old, kept, archived and private documents', async () => {
+    const again = async (day: string) => {
+      await db.exec(`delete from private.archive_asks`);
+      return ask(day);
+    };
+    expect(await again('2029-02-01')).toBe(0);
+    await set(BOB, `kept_on = '2028-12-20'`);
+    expect(await again('2028-12-21')).toBe(0);
+    // Kept early, before the last deadline was over, so the question still comes.
+    await set(BOB, `kept_on = '2027-01-01'`);
+    expect(await again('2028-12-21')).toBe(2);
+    await set(BOB, `archived_at = now()`);
+    expect(await again('2028-12-21')).toBe(0);
+    await set(ANNA, `archived_at = null, kept_on = null, visibility = 'private'`);
+    expect(await again('2028-12-21')).toBe(1);
+    expect(await set(BOB, `archived_at = now()`)).toEqual([]);
+    await as(ANNA, `delete from public.documents where id = $1`, [doc]);
   });
 });

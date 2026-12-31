@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Doc } from '../src/lib/documents';
 import { findDuplicate } from '../src/lib/duplicates';
-import { daysUntil, upcoming } from '../src/lib/deadlines';
+import { daysUntil, readyToArchive, upcoming } from '../src/lib/deadlines';
 import { search, type Query } from '../src/lib/search';
 
 const make = (id: string, changes: Partial<Doc>, products: [string, number | null][] = []): Doc => ({
   id, owner_id: 'm1', household_id: 'h', kind: 'receipt', visibility: 'shared', status: 'confirmed', shop: null,
   purchased_on: null, delivered_on: null, channel: null, shop_return_days: null, currency: 'PLN', total: null, invoice_number: null,
   seller_nip: null, buyer_nip: null, is_company_purchase: false, buyer_id: null, paid_by_id: null, is_split: false,
-  archived_at: null, created_at: '', files: [], ...changes,
+  archived_at: null, kept_on: null, created_at: '', files: [], ...changes,
   products: products.map(([name, price], i) => ({ id: `${id}-${i}`, position: i + 1, name, quantity: 1, price, is_tracked: false, warranty_months: null, deadlines: [] })),
 });
 
@@ -85,4 +85,21 @@ it('lists the next deadlines, soonest first, one line per receipt and date', () 
   ]);
   // The clocks change in between, which must not cost a day.
   expect(daysUntil('2027-04-01', '2027-03-01')).toBe(31);
+});
+
+describe('ready for the archive', () => {
+  const doc = (changes: Partial<Doc>, days: string[]) => ({
+    ...make('a', { status: 'confirmed', ...changes }),
+    products: days.map((ends_on, i) => ({ deadlines: [{ kind: 'complaint', ends_on, is_calculated: true }], id: String(i) })),
+  }) as unknown as Doc;
+  it('waits for the last deadline of every product', () => {
+    expect(readyToArchive(doc({}, ['2026-01-01', '2026-12-30']), '2026-12-30')).toBe(false);
+    expect(readyToArchive(doc({}, ['2026-01-01', '2026-12-30']), '2026-12-31')).toBe(true);
+    expect(readyToArchive(doc({}, []), '2026-12-31')).toBe(false);
+  });
+  it('does not ask again, unless a later deadline passes', () => {
+    expect(readyToArchive(doc({ archived_at: '2026-12-31' }, ['2026-01-01']), '2026-12-31')).toBe(false);
+    expect(readyToArchive(doc({ kept_on: '2026-01-02' }, ['2026-01-01']), '2026-12-31')).toBe(false);
+    expect(readyToArchive(doc({ kept_on: '2026-01-02' }, ['2026-06-01']), '2026-12-31')).toBe(true);
+  });
 });

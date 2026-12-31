@@ -65,6 +65,12 @@ describe('the words of a reminder', () => {
     expect(daysLeft('online_return', 1, 'en')).toBe('1 day left to return it');
     expect(daysLeft('warranty', 0, 'en')).toBe('Last day of warranty');
   });
+  it('asks about the archive, and opens the question', () => {
+    const message = { type: 'archive', document: 'd1', shop: 'Audiolux', products: ['Toster'] } as const;
+    expect(notification({ ...message, products: ['Toster'] }, 'pl')).toEqual({
+      title: 'Przenieść do archiwum?', body: 'Toster, Audiolux. Wszystkie terminy minęły.', path: '#/document/d1/archive', tag: 'd1-archive',
+    });
+  });
   it('names the products, shop and date', () => {
     const message = { type: 'deadline', document: 'd1', shop: 'Audiolux', kind: 'online_return', ends_on: '2027-01-02', days_left: 3, products: ['Słuchawki', 'Kabel'] } as const;
     expect(notification({ ...message, products: [...message.products] }, 'pl')).toEqual({

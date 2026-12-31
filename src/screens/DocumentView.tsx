@@ -9,6 +9,7 @@ import {
   deleteDocument,
   filesIn,
   linksFor,
+  setArchived,
   type Doc,
   type Group,
 } from '../lib/documents';
@@ -80,6 +81,7 @@ export function DocumentView({ client, me, members, doc, onChanged, onDeleted }:
           <p>
             {t(doc.kind)}, {doc.purchased_on ? formatDay(doc.purchased_on, language) : t('noDate').toLowerCase()}
             <br />
+            {doc.archived_at && `${t('inArchive')}. `}
             {doc.visibility === 'private' ? t('private') : owner && !isOwner && t('addedBy', { name: owner.display_name })}
           </p>
           {doc.total !== null && <strong>{formatMoney(doc.total, doc.currency)}</strong>}
@@ -155,6 +157,22 @@ export function DocumentView({ client, me, members, doc, onChanged, onDeleted }:
                 </section>
               );
             })}
+            {doc.archived_at ? (
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy}
+                onClick={() => void run(() => setArchived(client, doc.id, false), 'errorGeneric', onChanged)}
+              >
+                {t('unarchive')}
+              </button>
+            ) : (
+              doc.status === 'confirmed' && (
+                <a className="secondary" href={`#/document/${doc.id}/archive`}>
+                  {t('archiveYes')}
+                </a>
+              )
+            )}
             <div className="pair last">
               <a className="secondary" href={`#/document/${doc.id}/check`}>
                 {t('edit')}

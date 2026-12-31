@@ -4,10 +4,13 @@ import type { Group } from './lib/documents';
 import { useI18n } from './lib/i18n';
 import { supabase, type Member } from './lib/supabase';
 import { forgetThisPhone, keepThisPhone } from './lib/notifications';
+import { useBackup } from './lib/backup';
 import { useAccount } from './lib/useAccount';
 import { useDocuments } from './lib/useDocuments';
 import { replaceRoute, useRoute } from './lib/useRoute';
 import { Add } from './screens/Add';
+import { Archive } from './screens/Archive';
+import { ArchiveQuestion } from './screens/ArchiveQuestion';
 import { Check } from './screens/Check';
 import { DocumentView } from './screens/DocumentView';
 import { Home } from './screens/Home';
@@ -95,6 +98,7 @@ function SignedIn({ client, me, members, onSaveMe, onSignOut }: SignedInProps) {
   const { t } = useI18n();
   const [screen, id, part] = useRoute();
   const { docs, reload } = useDocuments(client);
+  const backup = useBackup(client);
 
   useEffect(() => {
     void keepThisPhone(client);
@@ -112,6 +116,12 @@ function SignedIn({ client, me, members, onSaveMe, onSignOut }: SignedInProps) {
     // The braces matter: newer browsers return a promise here, which React rejects.
     void window.scrollTo(0, 0);
   }, [screen, id, part]);
+
+  // An old notification can ask about something that is already in the archive.
+  const isAnswered = screen === 'document' && part === 'archive' && docs?.some((d) => d.id === id && d.archived_at);
+  useEffect(() => {
+    if (isAnswered) replaceRoute(`document/${id}`);
+  }, [isAnswered, id]);
 
   const changePassword = async (current: string, next: string) => {
     const { error } = await client.auth.updateUser({ password: next, current_password: current });
@@ -135,6 +145,8 @@ function SignedIn({ client, me, members, onSaveMe, onSignOut }: SignedInProps) {
 
   if (screen === 'search' && docs) return <Search docs={docs} />;
 
+  if (screen === 'archive' && docs) return <Archive docs={docs} />;
+
   if (screen === 'document' && docs) {
     const doc = docs.find((d) => d.id === id);
     const isGroup = part === 'main' || part === 'product' || part === 'warranty_card';
@@ -149,6 +161,18 @@ function SignedIn({ client, me, members, onSaveMe, onSignOut }: SignedInProps) {
           onDone={async (id) => {
             await reload();
             replaceRoute(`document/${id}`);
+          }}
+        />
+      );
+    if (doc && part === 'archive' && !doc.archived_at)
+      return (
+        <ArchiveQuestion
+          key={doc.id}
+          client={client}
+          doc={doc}
+          onDone={async () => {
+            replaceRoute('');
+            await reload();
           }}
         />
       );
@@ -177,5 +201,5 @@ function SignedIn({ client, me, members, onSaveMe, onSignOut }: SignedInProps) {
     );
   }
 
-  return <Home me={me} members={members} docs={docs} onRetry={() => void reload()} />;
+  return <Home me={me} members={members} docs={docs} backupLate={backup?.late ?? false} onRetry={() => void reload()} />;
 }

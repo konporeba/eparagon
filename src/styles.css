@@ -732,3 +732,21 @@ input.total {
 .dates form {
   padding: 4px 0 16px;
 }
+
+/* The archive question: calm lavender instead of coral. */
+.asleep {
+  background: #e6e0f2;
+  padding: calc(12px + env(safe-area-inset-top)) 12px 0;
+}
+.asleep main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+  padding: 0 12px 28px;
+}
+.asleep img {
+  align-self: center;
+  margin-bottom: 20px;
+}

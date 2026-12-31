@@ -19,3 +19,7 @@ verify_jwt = true
 [functions.send-reminders]
 # The database calls this one with its own secret token instead of a person's sign-in.
 verify_jwt = false
+
+[functions.backup]
+# The same as above: only the database can wake it.
+verify_jwt = false

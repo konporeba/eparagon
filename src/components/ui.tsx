@@ -1,4 +1,6 @@
 import { useState, type ReactNode } from 'react';
+import type { Doc } from '../lib/documents';
+import { formatMoney } from '../lib/format';
 import { useI18n, type Language } from '../lib/i18n';
 
 export function Logo() {
@@ -195,5 +197,24 @@ export function Field({ label, onConfirm, children }: FieldProps) {
         </p>
       )}
     </div>
+  );
+}
+
+/** One document in a list: its shop, a short note and the total. */
+export function DocRow({ doc, note }: { doc: Doc; note: string }) {
+  const { t } = useI18n();
+  return (
+    <li>
+      <a href={`#/document/${doc.id}`}>
+        <KindIcon kind={doc.kind} />
+        <span className="grow">
+          <strong>{doc.shop ?? t('noShop')}</strong>
+          <small>
+            {t(doc.kind)}, {note}
+          </small>
+        </span>
+        {doc.total !== null && <span className="money">{formatMoney(doc.total, doc.currency)}</span>}
+      </a>
+    </li>
   );
 }

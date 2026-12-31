@@ -3,8 +3,13 @@
   // Must be the same as the Worker's name in the Cloudflare dashboard.
   "name": "eparagon",
   "compatibility_date": "2026-12-01",
-  // Only files, no code of ours runs at Cloudflare.
-  "assets": { "directory": "./dist" },
+  // Cloudflare serves the app's files by itself. The code only stores the nightly backup.
+  "main": "worker/index.ts",
+  "assets": { "directory": "./dist", "run_worker_first": ["/backup/*"] },
+  // Without an id, Cloudflare makes the storage on the first deploy and keeps using it.
+  "kv_namespaces": [{ "binding": "BACKUP" }],
+  // The public half of the key the backup job signs with. The other half never leaves Supabase.
+  "vars": { "BACKUP_PUBLIC_KEY": "" },
   "workers_dev": true,
   "preview_urls": false,
   "send_metrics": false

@@ -1,5 +1,5 @@
 import type { DeadlineKind } from '../../supabase/functions/send-reminders/messages';
-import type { Doc } from './documents';
+import type { Deadline, Doc } from './documents';
 import { today } from './format';
 import type { TextKey } from './i18n';
 
@@ -38,4 +38,17 @@ export function upcoming(docs: Doc[], withinDays: number, now = today()): Upcomi
     }
   }
   return [...groups.values()].sort((a, b) => a.days - b.days);
+}
+
+/** The deadline that ends last, or null when nothing is followed. */
+export function lastDeadline(doc: Doc): Deadline | null {
+  const all = doc.products.flatMap((p) => p.deadlines);
+  return all.reduce<Deadline | null>((last, d) => (!last || d.ends_on > last.ends_on ? d : last), null);
+}
+
+/** True once every deadline has passed, unless someone chose to keep the document active. */
+export function readyToArchive(doc: Doc, now = today()): boolean {
+  const last = lastDeadline(doc);
+  if (!last || doc.status !== 'confirmed' || doc.archived_at) return false;
+  return last.ends_on < now && (!doc.kept_on || doc.kept_on <= last.ends_on);
 }

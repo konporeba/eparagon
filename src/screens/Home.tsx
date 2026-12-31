@@ -1,10 +1,10 @@
 import alarm from '../assets/gonek-alarm.svg';
 import gonek from '../assets/gonek-cheer.svg';
 import { daysLeft, productList } from '../../supabase/functions/send-reminders/messages';
-import { DaysLeft, KindIcon, Logo, Message, NavBar, TornHeader } from '../components/ui';
-import { kindTexts, upcoming } from '../lib/deadlines';
+import { DaysLeft, DocRow, Logo, Message, NavBar, TornHeader } from '../components/ui';
+import { kindTexts, readyToArchive, upcoming } from '../lib/deadlines';
 import type { Doc } from '../lib/documents';
-import { formatDay, formatMoney } from '../lib/format';
+import { formatDay } from '../lib/format';
 import { useI18n } from '../lib/i18n';
 import type { Member } from '../lib/supabase';
 
@@ -13,14 +13,23 @@ interface Props {
   members: Member[];
   /** undefined while loading, null when loading failed */
   docs: Doc[] | null | undefined;
+  /** The nightly copy hasn't worked for days. */
+  backupLate: boolean;
   onRetry: () => void;
 }
 
-export function Home({ me, members, docs, onRetry }: Props) {
+export function Home({ me, members, docs, backupLate, onRetry }: Props) {
   const { t, language } = useI18n();
   const active = docs?.filter((doc) => !doc.archived_at);
   const next = upcoming(active ?? [], 60);
   const urgent = next[0] && next[0].days <= 7 ? next[0] : null;
+  const finished = (active ?? []).filter((doc) => readyToArchive(doc));
+  const archived = (docs ?? []).filter((doc) => doc.archived_at).length;
+  const archiveLink = archived > 0 && (
+    <a className="secondary" href="#/archive">
+      {t('archiveCount', { count: String(archived) })}
+    </a>
+  );
   const note = (doc: Doc) => {
     if (doc.status === 'draft') return t('notChecked').toLowerCase();
     if (doc.visibility === 'private') return t('onlyMe').toLowerCase();
@@ -53,7 +62,8 @@ export function Home({ me, members, docs, onRetry }: Props) {
       </TornHeader>
       {active && active.length > 0 ? (
         <main>
-          {next.length > 0 && (
+          {backupLate && <Message>{t('backupLate')}</Message>}
+          {(next.length > 0 || finished.length > 0) && (
             <section>
               <h2>{t('nextDeadlines')}</h2>
               <ul className="docs">
@@ -70,28 +80,33 @@ export function Home({ me, members, docs, onRetry }: Props) {
                     </a>
                   </li>
                 ))}
+                {finished.slice(0, 3).map((doc) => (
+                  <li key={doc.id}>
+                    <a href={`#/document/${doc.id}/archive`}>
+                      <span className="grow">
+                        <strong>{productList(doc.products.map((p) => p.name), language)}</strong>
+                        <small>{t('allPassed')}</small>
+                      </span>
+                      <span className="money soon">{t('archiveAsk')}</span>
+                    </a>
+                  </li>
+                ))}
               </ul>
             </section>
           )}
           <h2>{t('allReceipts')}</h2>
           <ul className="docs">
             {active.map((doc) => (
-              <li key={doc.id}>
-                <a href={`#/document/${doc.id}`}>
-                  <KindIcon kind={doc.kind} />
-                  <span className="grow">
-                    <strong>{doc.shop ?? t('noShop')}</strong>
-                    <small>
-                      {[t(doc.kind), doc.purchased_on ? formatDay(doc.purchased_on, language) : t('noDate').toLowerCase(), note(doc)]
-                        .filter(Boolean)
-                        .join(', ')}
-                    </small>
-                  </span>
-                  {doc.total !== null && <span className="money">{formatMoney(doc.total, doc.currency)}</span>}
-                </a>
-              </li>
+              <DocRow
+                key={doc.id}
+                doc={doc}
+                note={[doc.purchased_on ? formatDay(doc.purchased_on, language) : t('noDate').toLowerCase(), note(doc)]
+                  .filter(Boolean)
+                  .join(', ')}
+              />
             ))}
           </ul>
+          {archiveLink}
         </main>
       ) : (
         <main className="empty">
@@ -107,8 +122,9 @@ export function Home({ me, members, docs, onRetry }: Props) {
           {docs && (
             <>
               <img src={gonek} alt="" width="222" height="280" />
-              <h2>{t('emptyTitle')}</h2>
+              <h2>{t(archived > 0 ? 'emptyActive' : 'emptyTitle')}</h2>
               <p>{t('emptyHelp')}</p>
+              {archiveLink}
             </>
           )}
         </main>
