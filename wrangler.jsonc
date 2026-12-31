@@ -9,7 +9,7 @@
   // Without an id, Cloudflare makes the storage on the first deploy and keeps using it.
   "kv_namespaces": [{ "binding": "BACKUP" }],
   // The public half of the key the backup job signs with. The other half never leaves Supabase.
-  "vars": { "BACKUP_PUBLIC_KEY": "" },
+  "vars": { "BACKUP_PUBLIC_KEY": "BHihKgMLL9Nyb+elu4E06/av0glX0cM06Fix2MPhunU2nidPM5yDWNYnZMGhDnNH5AjDTlzoD/mT4cyJZ5H0gdo=" },
   "workers_dev": true,
   "preview_urls": false,
   "send_metrics": false
